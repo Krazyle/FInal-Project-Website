@@ -1,0 +1,22 @@
+# Python packages: recreate with  pip install -r requirements.txt
+.venv/
+
+# Generated database: recreate with  python seed.py
+instance/
+
+# Python's temporary files
+__pycache__/
+*.pyc
+
+# Secrets and local settings (the real SECRET_KEY lives only on the server)
+.env
+
+# Original full-size photos; only the compressed WebP versions are committed
+img-originals/
+
+# Editor and system files
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+*.log

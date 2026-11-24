@@ -1,0 +1,131 @@
+# Court Rentals Makati — Project Plan
+
+A class project: a booking website for a tennis and pickleball business with 10 locations in Makati, with analytics dashboards. It shows how a full website would work. Emails, text messages and payments are simulated and recorded in the database.
+
+**Submission:** the live website link, the prompt log, and an editor's note on your manual changes.
+**Due:** about Tue 1 Dec 2026.
+
+---
+
+## 1. Users and what they can do
+
+| Role | Can do |
+|---|---|
+| **Visitor** (not logged in) | Browse locations, courts, prices, availability; use the date and time search |
+| **Customer** | Everything a visitor can do, plus: book (once verified), pay, cancel, see their bookings, credits and spending, manage saved payment methods, edit their profile |
+| **Front desk** (one location) | Today's bookings list with customer name and phone; check in and undo check-in; book walk-ins and take cash |
+| **Manager** (one location) | Their location's dashboard and bookings; cancel bookings (reason required, 100% refund); local events; location coupons; give credit to any customer; create front desk accounts |
+| **Admin** (whole business) | The dashboard for all locations; locations, courts and court prices; holidays; coupons for all locations; give credit; create manager and front desk accounts |
+| **Walk-in account** | One shared account that can't log in. Walk-ins without an account are booked under it. |
+
+## 2. Business rules (all in `app/config.py`)
+
+**Booking**
+- Open 6:00–22:00, booked in 1-hour slots.
+- Up to 3 hours per booking, and up to 2 upcoming bookings per customer.
+- No back-to-back bookings over 3 hours on the same court.
+- Booking opens 14 days ahead.
+- One court per booking. Groups make a second booking.
+- No editing a booking: cancel it and book again.
+
+**Pricing**
+- Each court has a weekday rate and a weekend rate.
+- Holidays (all locations, admin) and local events (one location, admin or that location's manager) multiply the price. If both apply, the local event wins.
+- Only the admin changes court rates.
+
+**Coupons**
+- Percent off or peso amount off, one per booking.
+- The admin makes coupons for all locations; a manager makes coupons for their own location.
+- Each coupon has its own optional limits: dates, total uses, uses per customer, minimum spend, specific customers.
+- A cancelled booking gives the coupon use back. *(The loophole this allows is parked for later.)*
+
+**Customer cancellations**
+- 24+ hours before the start: 100% back as credit.
+- Less than 24 hours before: 50% back as credit.
+- After the start: can't cancel.
+
+**Staff cancellations** (rain, repairs, a court turned off): always 100% back as credit, with a reason required. Turning a court off cancels its upcoming bookings automatically.
+
+**Credits**
+- Never expire.
+- Used first when paying; the rest is paid with a saved method, or cash at the counter.
+- Managers and the admin can give credit to anyone, with no maximum. Each credit records who gave it, where and why.
+
+**Paying**
+- Saved methods are added on a profile page, or during the first checkout.
+- Only a display label like "GCash •••• 4821" is stored, never a card number.
+
+**Walk-ins**
+- Front desk books them for **today only**, and they pay cash at the counter.
+- With an account: booked under their own account, and their credits are used first.
+- Without an account, or if they'd rather not use it: booked under the walk-in account, with their name and phone saved on the booking.
+- The walk-in account has no booking limits; the front desk applies them.
+
+**Check-in**
+- From 30 minutes before the start until the end of the slot.
+- Can be undone until the slot ends.
+- A booking with no check-in by the end of its slot is marked a no-show.
+
+**Accounts**
+- Sign up with an email or a phone number (or both), plus a password. The only password rule is that it can't be empty.
+- The account is created **unverified**. An unverified customer can log in and browse, but must verify before booking.
+- Verification and "forgot password" codes are not actually sent. Each request is recorded in the database, and the user types the demo code from `config.py`, which is listed in the README.
+- "Forgot password" always shows the same message, so it doesn't reveal which accounts exist.
+- Nobody, not even the admin, can set another user's password.
+
+**Time:** everything is in Manila time. Python always supplies the time, because the hosting server's clock runs on UTC.
+
+## 3. Dashboards
+
+**How revenue is counted**
+- Revenue counts on the **day the court is used**.
+- Completed bookings and no-shows count in full.
+- For a cancelled booking, only the part the business kept counts.
+- Bookings paid with credit count normally. The refund that created the credit was already taken off, so nothing is counted twice.
+- The admin also sees **unspent credits**: court time the business still owes customers.
+
+**Date filters:** Today, Last 7 days, Last 30 days, Month to date, Quarter to date, Year to date, and a custom range. Each figure shows the change from the previous period of the same length. Charts can be grouped by day, week or month.
+
+**Metrics**
+
+| Area | Metrics |
+|---|---|
+| Revenue | Trend over time, by court, by sport, average per booking |
+| Utilization | Booked hours ÷ open hours, peak-hours heatmap |
+| Customers | New vs returning, top spenders, average spend, how far ahead people book. **The walk-in account is left out.** |
+| Losses | Cancellation rate, no-show rate, revenue lost to each |
+| Coupons | Uses, discount given, revenue, new customers brought in |
+| Credits | Given out, by staff member and location; unspent credit |
+| Channels | Online vs counter, walk-in share of revenue, payment method mix |
+| Seasonal | Rainy season vs dry season, outdoor vs indoor |
+| Admin only | Location rankings and comparisons |
+
+- Managers see the same dashboard, limited to their location.
+- Every dashboard can export its data as CSV.
+
+## 4. Technology and hosting
+
+- **Stack:** Flask, SQLite, Jinja templates, plain JavaScript, Chart.js. Hand-written SQL, no React.
+- **Mobile:** every page is designed for phones first. Tables turn into stacked cards, the availability grid scrolls sideways inside its own box, and charts resize with the screen.
+- **Images:** free stock photos (Unsplash, Pexels) as WebP, with a smaller version for phones and a larger one for desktops.
+- **Design:** to be decided. Colours and fonts live in one CSS file, so restyling is quick.
+- **Hosting:** a public GitHub repo, with the live site on PythonAnywhere's free tier. The free tier lasts 1 month, which covers the project. `seed.py` runs once on the server.
+- **Your manual edits:** keep them in separate Git commits, so the editor's note is easy to write.
+
+## 5. Schedule
+
+| Day | Work |
+|---|---|
+| ✅ 1 | Database tables, config, pricing logic, fake data |
+| ✅ 1.5 | Final schema (accounts, verification, walk-ins, cash, staff cancellations and credits, time zone) |
+| 2 | Update `seed.py` to the new schema (walk-ins, cash, staff actions, verification history); Manila-time helper; Git and GitHub; shared page layout (phone first); sign up, login, verification, forgot password, role checks. **First upload to PythonAnywhere.** |
+| 3 | Customer side: locations, availability grid, date and time search, booking and checkout (credits, coupons, payment methods), my bookings and cancelling, profile, credit history |
+| 4 | Front desk: today's list, check-in and undo, walk-ins and cash. Manager: bookings, cancellations, events, coupons, credits, front desk accounts, and dashboard |
+| 5 | Admin: locations, courts, prices, holidays, coupons, accounts, and dashboard for all locations. CSV export |
+| 6 | Pick a design, phone layout polish, images, final upload, test every flow on a phone |
+| 7 | Spare day; README with demo logins and codes |
+
+## 6. Walk-in decisions (settled)
+
+1. **Cancelling a booking under the shared walk-in account:** only staff can do it, for a booking made by mistake, with a reason. The cash is handed back at the counter and recorded in `cash_refunds`, so revenue stays correct. No credit is given.
+2. **Coupons:** walk-ins under the shared walk-in account **can't** use coupons. Walk-ins booked under their own account can.

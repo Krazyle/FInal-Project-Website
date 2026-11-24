@@ -1,0 +1,3 @@
+# Let Git handle Windows (CRLF) vs Linux (LF) line endings automatically,
+# so files don't look changed when they aren't.
+* text=auto
