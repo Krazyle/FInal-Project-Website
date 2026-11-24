@@ -29,9 +29,44 @@ Running `seed.py` again deletes the database and rebuilds it, with dates relativ
 | `app/pricing.py` | Price, coupon and refund calculations, shared by the website and `seed.py` |
 | `app/timeutil.py` | Current time in Manila time (the server's clock runs on UTC) |
 
+## Deploying to PythonAnywhere
+
+**First time**
+
+1. Create a free **Beginner** account at pythonanywhere.com. Your username becomes the address, `https://USERNAME.pythonanywhere.com`.
+2. Open **Consoles → Bash** and run:
+   ```bash
+   git clone https://github.com/Krazyle/FInal-Project-Website.git
+   cd FInal-Project-Website
+   python3.13 -m venv .venv          # use the newest python3.x the server offers
+   source .venv/bin/activate
+   pip install -r requirements.txt
+   python seed.py
+   ```
+3. Open the **Web** tab → **Add a new web app** → **Manual configuration** (not the "Flask" option) → pick the **same Python version** as step 2.
+4. On the Web tab:
+   - **Virtualenv:** `/home/USERNAME/FInal-Project-Website/.venv`
+   - **Static files:** URL `/static/` → directory `/home/USERNAME/FInal-Project-Website/app/static`
+   - **Force HTTPS:** on
+   - **WSGI configuration file:** open it, replace everything with [`deploy/pythonanywhere_wsgi.py`](deploy/pythonanywhere_wsgi.py), and fill in your username and a secret key
+5. Press **Reload** and open your site.
+
+**Every update after that:** push to GitHub, then in a PythonAnywhere Bash console:
+
+```bash
+cd ~/FInal-Project-Website && git pull
+source .venv/bin/activate && pip install -r requirements.txt   # only if requirements.txt changed
+python seed.py                                                 # only if the schema or seed data changed
+```
+
+Then press **Reload** on the Web tab.
+
+**The free web app stops after 1 month** unless you click **"Run until 1 month from today"** on the Web tab. Nothing is deleted if it stops.
+
 ## Demo accounts
 
 All demo accounts use the password in `DEMO_PASSWORD` at the top of `seed.py`.
+Verification and password-reset codes aren't really sent. The code is always `DEMO_VERIFICATION_CODE` in `app/config.py`.
 
 | Role | Email |
 |---|---|
