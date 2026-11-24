@@ -1,6 +1,6 @@
 # Court Rentals Makati
 
-A booking website for a tennis and pickleball business with 10 locations in Makati, with analytics dashboards for managers and admins. Class project. It runs locally, and all payments are fake.
+A booking website for a tennis and pickleball business with 10 locations in Makati, with analytics dashboards for managers and admins. Class project. Payments, emails and text messages are simulated.
 
 **Stack:** Python (Flask), SQLite, HTML/CSS/JavaScript, Chart.js
 
