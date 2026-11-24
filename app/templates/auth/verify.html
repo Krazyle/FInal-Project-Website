@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Verify your account{% endblock %}
+
+{% block content %}
+<div class="auth-card">
+  <h1>Verify your {{ "email" if channel == "email" else "mobile number" }}</h1>
+  <p>Enter the 6-digit code we sent to <strong>{{ masked }}</strong>.</p>
+
+  {% set action = url_for("auth.verify", channel=channel, next=next_url) %}
+  <form method="post" class="form" action="{{ action }}">
+    {{ ui.csrf() }}
+    {{ ui.code_field(error=error) }}
+    <button type="submit" class="btn btn-primary btn-block">Verify</button>
+  </form>
+
+  <form method="post" class="resend" action="{{ action }}">
+    {{ ui.csrf() }}
+    <input type="hidden" name="action" value="resend">
+    Didn't get it? <button type="submit" class="link-button">Send a new code</button>
+  </form>
+</div>
+{% endblock %}

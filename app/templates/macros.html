@@ -1,0 +1,34 @@
+{# Reusable pieces for forms. Import with:
+   {% import "macros.html" as ui %}   then   {{ ui.field(...) }} #}
+
+{# Hidden CSRF token: every POST form needs one (see app/csrf.py). #}
+{% macro csrf() %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{% endmacro %}
+
+{# One labelled input with its hint or error underneath.
+   Passwords are never refilled after a failed submit. #}
+{% macro field(name, label, type="text", value="", error=None, hint=None,
+               required=false, autocomplete=None, inputmode=None) %}
+  <div class="field{% if error %} has-error{% endif %}">
+    <label for="{{ name }}">{{ label }}</label>
+    <input id="{{ name }}" name="{{ name }}" type="{{ type }}"
+           {% if type != "password" %}value="{{ value or '' }}"{% endif %}
+           {% if required %}required{% endif %}
+           {% if autocomplete %}autocomplete="{{ autocomplete }}"{% endif %}
+           {% if inputmode %}inputmode="{{ inputmode }}"{% endif %}
+           {% if error or hint %}aria-describedby="{{ name }}-note"{% endif %}
+           {% if error %}aria-invalid="true"{% endif %}>
+    {% if error %}
+      <p class="field-error" id="{{ name }}-note">{{ error }}</p>
+    {% elif hint %}
+      <p class="hint" id="{{ name }}-note">{{ hint }}</p>
+    {% endif %}
+  </div>
+{% endmacro %}
+
+{# Six-digit code box: numeric keypad on phones, autofill from SMS on iPhone/Android. #}
+{% macro code_field(error=None) %}
+  {{ field("code", "6-digit code", error=error, required=true,
+           autocomplete="one-time-code", inputmode="numeric") }}
+{% endmacro %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Log in{% endblock %}
+
+{% block content %}
+<div class="auth-card">
+  <h1>Log in</h1>
+
+  {% if error %}<div class="alert alert-error" role="alert">{{ error }}</div>{% endif %}
+
+  {# Keep ?next=... so people return to the page they were trying to open. #}
+  <form method="post" class="form" action="{{ url_for('auth.login', next=request.args.get('next')) }}">
+    {{ ui.csrf() }}
+    {{ ui.field("identifier", "Email or mobile number", value=identifier,
+                required=true, autocomplete="username") }}
+    {{ ui.field("password", "Password", type="password", required=true,
+                autocomplete="current-password") }}
+    <button type="submit" class="btn btn-primary btn-block">Log in</button>
+  </form>
+
+  <p class="auth-switch"><a href="{{ url_for('auth.forgot_password') }}">Forgot your password?</a></p>
+  <p class="auth-switch">New here? <a href="{{ url_for('auth.signup') }}">Create an account</a></p>
+</div>
+{% endblock %}

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Book tennis and pickleball courts{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <h1>Tennis and pickleball courts across Makati</h1>
+  <p>{{ locations | length }} locations, open 6 AM to 10 PM. Book up to 14 days ahead.</p>
+</section>
+
+<section aria-labelledby="locations-heading">
+  <h2 id="locations-heading">Our locations</h2>
+  <ul class="card-grid">
+    {% for loc in locations %}
+      <li class="card">
+        <h3>{{ loc.name }}</h3>
+        <p class="muted">{{ loc.address }}, {{ loc.barangay }}</p>
+        <p>
+          <span class="badge">{{ loc.tennis_courts }} tennis</span>
+          <span class="badge">{{ loc.pickleball_courts }} pickleball</span>
+        </p>
+        <p>From <strong>{{ loc.from_rate_cents | peso }}</strong>/hour on weekdays</p>
+      </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}

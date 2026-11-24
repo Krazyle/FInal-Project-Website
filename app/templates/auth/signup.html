@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Sign up{% endblock %}
+
+{% block content %}
+<div class="auth-card">
+  <h1>Create an account</h1>
+  <p class="muted">Browse for free. You'll need an account to book a court.</p>
+
+  <form method="post" class="form" novalidate>
+    {{ ui.csrf() }}
+    {{ ui.field("full_name", "Full name", value=form.full_name, error=errors.full_name,
+                required=true, autocomplete="name") }}
+
+    <fieldset class="field-group">
+      <legend>How can we reach you?</legend>
+      <p class="hint">Enter an email, a mobile number, or both. We'll send a code to verify it.</p>
+      {{ ui.field("email", "Email", type="email", value=form.email, error=errors.email,
+                  autocomplete="email") }}
+      {{ ui.field("phone", "Mobile number", type="tel", value=form.phone, error=errors.phone,
+                  hint="e.g. 0917 123 4567", autocomplete="tel", inputmode="tel") }}
+    </fieldset>
+
+    {{ ui.field("password", "Password", type="password", error=errors.password,
+                required=true, autocomplete="new-password") }}
+
+    <button type="submit" class="btn btn-primary btn-block">Create account</button>
+  </form>
+
+  <p class="auth-switch">Already have an account? <a href="{{ url_for('auth.login') }}">Log in</a></p>
+</div>
+{% endblock %}

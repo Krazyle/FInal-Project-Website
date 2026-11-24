@@ -24,6 +24,12 @@ DATABASE_PATH = BASE_DIR / "instance" / "courts.db"
 # a real deployment would set the SECRET_KEY environment variable.
 SECRET_KEY = os.environ.get("SECRET_KEY", "dev-only-change-me")
 DATABASE = str(DATABASE_PATH)
+# Login cookie: not readable by JavaScript (Flask's default), and not sent
+# along when another site posts to ours. On the live https site, set the
+# environment variable SECURE_COOKIES=1 so it is only ever sent over https.
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_SECURE = os.environ.get("SECURE_COOKIES") == "1"
 
 # --- Business -------------------------------------------------------------
 BUSINESS_NAME = "Court Rentals Makati"

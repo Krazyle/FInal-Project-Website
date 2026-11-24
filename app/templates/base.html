@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · {{ config.BUSINESS_NAME }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+  {# Marks that JavaScript is on, so the phone menu can start closed. #}
+  <script>document.documentElement.classList.add("js");</script>
+  <script src="{{ url_for('static', filename='js/main.js') }}" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="{{ url_for('customer.index') }}">{{ config.BUSINESS_NAME }}</a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+
+      <nav id="site-nav" class="site-nav" aria-label="Main">
+        <ul>
+          {# Links shown depend on the role. This is only convenience:
+             each page also checks the role on the server. #}
+          {% if not g.user or g.user.role == "customer" %}
+            <li><a href="{{ url_for('customer.index') }}">Locations</a></li>
+          {% elif g.user.role == "front_desk" %}
+            <li><a href="{{ url_for('desk.home') }}">Front desk</a></li>
+          {% elif g.user.role == "manager" %}
+            <li><a href="{{ url_for('manager.home') }}">Dashboard</a></li>
+          {% elif g.user.role == "admin" %}
+            <li><a href="{{ url_for('admin.home') }}">Dashboard</a></li>
+          {% endif %}
+
+          {% if g.user %}
+            <li class="nav-user">{{ g.user.full_name }}</li>
+            <li>
+              <form method="post" action="{{ url_for('auth.logout') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="link-button">Log out</button>
+              </form>
+            </li>
+          {% else %}
+            <li><a href="{{ url_for('auth.login') }}">Log in</a></li>
+            <li><a class="btn btn-primary btn-small" href="{{ url_for('auth.signup') }}">Sign up</a></li>
+          {% endif %}
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  {% if g.user and g.user.role == "customer"
+        and not (g.user.email_verified_at or g.user.phone_verified_at)
+        and request.endpoint != "auth.verify" %}
+    <div class="banner">
+      <div class="container">
+        Verify your account to start booking. <a href="{{ url_for('auth.verify') }}">Enter your code</a>
+      </div>
+    </div>
+  {% endif %}
+
+  <main id="main" class="container">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ category }}" role="status">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>{{ config.BUSINESS_NAME }} · Makati City</p>
+      <p class="muted">A class project. Bookings, payments and messages are simulated.</p>
+    </div>
+  </footer>
+</body>
+</html>
