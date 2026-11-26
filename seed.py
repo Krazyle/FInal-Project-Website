@@ -40,6 +40,7 @@ gets a booking, not any dashboard totals. The website enforces it.
 """
 import bisect
 import itertools
+import json
 import random
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta
@@ -47,6 +48,7 @@ from datetime import date, datetime, time, timedelta
 from werkzeug.security import generate_password_hash
 
 from app import config, pricing, timeutil
+from app import coupons as coupon_rules     # "coupons" is already a variable name in this file
 from app.cancellations import SOURCE_NOTE
 from app.db import connect, init_db
 from app.timeutil import format_ts as ts
@@ -549,6 +551,25 @@ def insert_coupons(conn, locations, admin_id, staff, customers, first_day, today
         conn.executemany(
             "INSERT INTO coupon_eligible_users (coupon_id, user_id) VALUES (?, ?)",
             [(cur.lastrowid, uid) for uid in eligible],
+        )
+        # The change log starts with the coupon's creation (same format as coupons.py).
+        details = coupon_rules.creation_details({
+            "code": code, "description": desc, "discount_type": dtype, "discount_value": value,
+            "max_discount_cents": max_disc, "min_spend_cents": min_spend, "location_id": loc_id,
+            "valid_from": d(valid_from), "valid_until": d(valid_until), "max_total_uses": max_total,
+            "max_uses_per_customer": max_per_customer})
+        if eligible:
+            details["customers"] = [None, sorted(eligible)]
+        log = [(cur.lastrowid, "created", json.dumps(details, ensure_ascii=False, sort_keys=True),
+                created_by, ts(created))]
+        if not active:
+            log.append((cur.lastrowid, "deactivated",
+                        json.dumps({"is_active": [1, 0], "reason": "Promo ended"}),
+                        created_by, ts(created + timedelta(days=60))))
+        conn.executemany(
+            """INSERT INTO coupon_changes (coupon_id, action, details, changed_by, changed_at)
+               VALUES (?, ?, ?, ?, ?)""",
+            log,
         )
         coupons.append({
             "id": cur.lastrowid, "code": code, "discount_type": dtype, "discount_value": value,

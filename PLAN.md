@@ -41,6 +41,12 @@ A class project: a booking website for a tennis and pickleball business with 10 
 - The admin makes coupons for all locations; a manager makes coupons for their own location.
 - Each coupon has its own optional limits: dates, total uses, uses per customer, minimum spend, specific customers.
 - A cancelled booking gives the coupon use back. *(The loophole this allows is parked for later.)*
+- **Coupons can be changed at any time** (decided for flexibility in emergencies):
+  - **Who:** the admin manages any coupon, and can move it between locations and business-wide. A manager manages only their own location's coupons, which stay at their location.
+  - **What:** every field can be edited. Customers can be added or removed ("re-distributing" it), and it can be turned off and on (never deleted).
+  - **Logging:** every change goes into `coupon_changes` with who, when, and each field's old and new value.
+  - **No effect on the past:** bookings keep the discount they were made with. Lowering a limit below the uses so far just stops further uses.
+  - **Codes** are 3–20 capital letters or digits, unique in any letter case.
 
 **Customer cancellations**
 - 24+ hours before the start: 100% back as credit.

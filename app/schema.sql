@@ -26,6 +26,7 @@ DROP TABLE IF EXISTS credit_transactions;
 DROP TABLE IF EXISTS cash_refunds;
 DROP TABLE IF EXISTS payments;
 DROP TABLE IF EXISTS bookings;
+DROP TABLE IF EXISTS coupon_changes;
 DROP TABLE IF EXISTS coupon_eligible_users;
 DROP TABLE IF EXISTS coupons;
 DROP TABLE IF EXISTS pricing_adjustments;
@@ -243,6 +244,23 @@ CREATE TABLE coupon_eligible_users (
     PRIMARY KEY (coupon_id, user_id)
 );
 
+-- coupon_changes: the log of every change to a coupon. Coupons can be
+-- edited at any time (decided for flexibility in emergencies), so this
+-- records who did what and when, with each changed field's old and new
+-- value as JSON, e.g. {"discount_value": [10, 20]}. Rows are only added.
+--   action: created / edited / deactivated / reactivated / customers_changed
+-- Bookings save their discount when made, so editing a coupon never
+-- changes what anyone already paid.
+CREATE TABLE coupon_changes (
+    id          INTEGER PRIMARY KEY,
+    coupon_id   INTEGER NOT NULL REFERENCES coupons(id),
+    action      TEXT    NOT NULL
+                CHECK (action IN ('created', 'edited', 'deactivated', 'reactivated', 'customers_changed')),
+    details     TEXT    NOT NULL,                       -- JSON: {"field": [old, new], ...}
+    changed_by  INTEGER NOT NULL REFERENCES users(id),
+    changed_at  TEXT    NOT NULL
+);
+
 
 -- ---------------------------------------------------------------------
 -- bookings: one row per reservation.
@@ -391,6 +409,7 @@ CREATE TABLE credit_transactions (
 -- ---------------------------------------------------------------------
 CREATE INDEX idx_courts_location        ON courts(location_id);
 CREATE INDEX idx_court_status_court     ON court_status_changes(court_id, changed_at);
+CREATE INDEX idx_coupon_changes_coupon  ON coupon_changes(coupon_id, changed_at);
 CREATE INDEX idx_users_location         ON users(location_id);
 CREATE INDEX idx_bookings_court_date    ON bookings(court_id, booking_date);  -- availability check
 CREATE INDEX idx_bookings_date          ON bookings(booking_date);            -- dashboards, date search
