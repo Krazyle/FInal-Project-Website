@@ -66,6 +66,21 @@ WEEKDAY_SQL = "((CAST(strftime('%w', b.booking_date) AS INTEGER) + 6) % 7)"
 # Every topic query about bookings starts from this: a booking and its court.
 FROM_BOOKINGS = "FROM bookings b JOIN courts c ON c.id = b.court_id"
 
+# The same, plus the booking's owner as `u`, for customer statistics.
+FROM_BOOKINGS_AND_OWNER = FROM_BOOKINGS + " JOIN users u ON u.id = b.user_id"
+
+# Customer statistics count real customer accounts only. The shared walk-in
+# account is many different people, so it would look like one huge "customer"
+# (PLAN.md section 3). Its bookings still count in revenue and utilization.
+IS_CUSTOMER_ACCOUNT = "(u.role = 'customer')"
+
+# A booking's start as text, e.g. '2026-11-26 18:00:00' (the same format as
+# the timestamps, so the two can be compared or used in julianday()).
+START_SQL = "(b.booking_date || ' ' || printf('%02d:00:00', b.start_hour))"
+
+# An online booking: the customer made it themselves (not at the counter).
+IS_ONLINE = "(b.created_by = b.user_id)"
+
 # Chart groupings. The SQL turns a booking date into the first day of its
 # bucket; bucket_start() does the same in Python, so empty buckets can be
 # listed too (charts shouldn't skip days).
@@ -111,6 +126,26 @@ def percent_change(current, previous):
 def rate(part, whole):
     """part ÷ whole as a fraction (0.42 = 42%), or None when whole is 0."""
     return part / whole if whole else None
+
+
+def compare_figures(current, previous):
+    """
+    Put each figure next to its value in the previous period:
+      {"key": {"current": .., "previous": .., "change_pct": ..}}      counts, hours, money
+      {"key_rate": {"current": .., "previous": .., "change_points": ..}}   rates (keys ending _rate)
+    A rate's change is in PERCENTAGE POINTS (42% -> 45% is +3), not a % of a %.
+    """
+    result = {}
+    for key, value in current.items():
+        before = previous[key]
+        entry = {"current": value, "previous": before}
+        if key.endswith("_rate"):
+            both = value is not None and before is not None
+            entry["change_points"] = round((value - before) * 100, 1) if both else None
+        else:
+            entry["change_pct"] = percent_change(value, before)
+        result[key] = entry
+    return result
 
 
 def is_peak(weekday, hour):

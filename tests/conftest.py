@@ -111,24 +111,30 @@ def count(db, table):
 
 
 def add_booking(db, user_id, court_id, day, start, end, status="confirmed", coupon_id=None,
-                created_by=None, total=50000, discount=0, refund_percent=100):
+                created_by=None, total=50000, discount=0, refund_percent=100, created_at=TS,
+                cancelled_at=TS, cancelled_by=None, cancel_source="customer", cancel_reason=None):
     """
     Insert a booking directly (bypassing the rules) to set up a test.
     Total is ₱500 unless given. created_by defaults to the customer (an
     online booking); pass a staff id for a counter booking. A cancelled test
-    booking counts as cancelled by the customer, with refund_percent refunded.
+    booking is cancelled by the customer unless cancelled_by / cancel_source
+    say otherwise (staff need a cancel_reason), with refund_percent refunded.
     Returns the id.
     """
-    cancelled = ((TS, user_id, "customer", refund_percent) if status == "cancelled"
-                 else (None,) * 4)
+    if status == "cancelled":
+        cancelled = (cancelled_at, cancelled_by or user_id, cancel_reason, cancel_source,
+                     refund_percent)
+    else:
+        cancelled = (None,) * 5
     cur = db.execute(
         """INSERT INTO bookings (user_id, court_id, booking_date, start_hour, end_hour, status,
                hourly_rate_cents, subtotal_cents, coupon_id, discount_cents, total_cents,
-               created_at, created_by, cancelled_at, cancelled_by, cancel_source, refund_percent)
-           VALUES (?, ?, ?, ?, ?, ?, 50000, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               created_at, created_by, cancelled_at, cancelled_by, cancel_reason,
+               cancel_source, refund_percent)
+           VALUES (?, ?, ?, ?, ?, ?, 50000, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         # A discount needs a coupon (schema.sql enforces it): pass coupon_id with it.
         (user_id, court_id, day, start, end, status, total + discount, coupon_id, discount,
-         total, TS, created_by or user_id, *cancelled),
+         total, created_at, created_by or user_id, *cancelled),
     )
     db.commit()
     return cur.lastrowid

@@ -392,7 +392,10 @@ CREATE INDEX idx_court_status_court     ON court_status_changes(court_id, change
 CREATE INDEX idx_users_location         ON users(location_id);
 CREATE INDEX idx_bookings_court_date    ON bookings(court_id, booking_date);  -- availability check
 CREATE INDEX idx_bookings_date          ON bookings(booking_date);            -- dashboards, date search
-CREATE INDEX idx_bookings_user          ON bookings(user_id);                 -- "my bookings"
+-- "My bookings", and "has this customer played before?" for the customer
+-- statistics (analytics/customers.py): one customer's bookings in date order.
+-- It also does everything an index on user_id alone would, so there isn't one.
+CREATE INDEX idx_bookings_user_date     ON bookings(user_id, booking_date, status);
 CREATE INDEX idx_bookings_coupon        ON bookings(coupon_id);               -- coupon usage counts
 -- Dashboard reports per court (analytics/revenue.by_court). It holds every
 -- column those queries read, so SQLite answers from the index alone instead

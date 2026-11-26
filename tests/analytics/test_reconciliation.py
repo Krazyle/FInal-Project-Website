@@ -14,7 +14,7 @@ ever disagree, even by one centavo, this test fails.
 from datetime import date, datetime
 
 from app import booking, cancellations, credits, frontdesk, payments
-from app.analytics import revenue
+from app.analytics import customers, losses, revenue
 from app.analytics.periods import get_period
 from conftest import NOW, add_coupon, user
 
@@ -65,3 +65,13 @@ def test_revenue_matches_the_money(db):
     reported = revenue.summary(db, period)["revenue_cents"]
     assert reported == money_in_minus_money_out(db)
     assert reported > 0
+
+    # losses.py's "refunded" must equal the refund rows actually written
+    one = lambda sql: db.execute(sql).fetchone()[0] or 0
+    refund_rows = (one("SELECT SUM(amount_cents) FROM credit_transactions WHERE reason = 'cancellation_refund'")
+                   + one("SELECT SUM(amount_cents) FROM cash_refunds"))
+    assert losses.summary(db, period)["refunded_cents"] == refund_rows
+
+    # customers.py's two revenue parts must add up to revenue.py's total
+    split = customers.summary(db, period)
+    assert split["account_revenue_cents"] + split["walk_in_revenue_cents"] == reported

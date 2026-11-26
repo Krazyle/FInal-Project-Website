@@ -16,8 +16,8 @@ which take most of the time. A dashboard should call report(), which works
 them out ONCE and builds every section from them. The single-section
 functions (summary, heatmap...) are there for anything that needs only one.
 """
-from .common import (GROUPINGS, booked_hours, bucket_start, capacity, is_peak,
-                     percent_change, rate)
+from .common import (GROUPINGS, booked_hours, bucket_start, capacity, compare_figures,
+                     is_peak, rate)
 
 WEEKDAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")   # Monday = 0
 
@@ -129,18 +129,7 @@ def _summary(cap, booked):
     }
 
 
-def _compare(current, previous):
-    result = {}
-    for key, value in current.items():
-        before = previous[key]
-        entry = {"current": value, "previous": before}
-        if key.endswith("_rate"):
-            both = value is not None and before is not None
-            entry["change_points"] = round((value - before) * 100, 1) if both else None
-        else:
-            entry["change_pct"] = percent_change(value, before)
-        result[key] = entry
-    return result
+_compare = compare_figures       # the shared rule in common.py
 
 
 def _heatmap(cap, booked):

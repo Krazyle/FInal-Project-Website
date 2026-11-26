@@ -102,6 +102,19 @@ A class project: a booking website for a tennis and pickleball business with 10 
 - **Changes in a rate** are shown in percentage points, e.g. 42% → 45% is +3 points.
 - **Peak hours** are fixed in `config.py`: weekdays 5–10 PM, weekends 7 AM–12 PM. They're used for the statistics only, not prices.
 
+**Customer figures** (the shared walk-in account is always left out; walk-ins under their own account count):
+- **Active:** at least one played booking (completed or no-show) in the period.
+- **New:** no played booking at all before the period started, i.e. their first ever is in the period. On a manager's dashboard, "before" means at that location.
+- **Returning** = active − new. **Repeat:** 2 or more played bookings in the period.
+- **Spend** follows the revenue rule. Customer-account revenue + shared walk-in revenue = total revenue, and a test checks this.
+- **Lead time:** online bookings only, since counter bookings are made on the spot.
+
+**Loss figures:**
+- **Cancellation rate** = cancelled ÷ bookings scheduled in the period, split by cause.
+- **Late** = cancelled less than 24 h before the start, by the customer or for them. It's worked out from the times, not the refund %, because managers can override the %.
+- **Refunded** matches the refund rows to the centavo.
+- **No-show rate** = no-shows ÷ (completed + no-shows).
+
 **Date filters:** Today, Last 7 days, Last 30 days, Month to date, Quarter to date, Year to date, and a custom range. Each figure shows the change from the previous period of the same length. Charts can be grouped by day, week or month.
 
 **Metrics**
