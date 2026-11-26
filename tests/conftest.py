@@ -1,9 +1,11 @@
 """
 Shared test setup.
 
-Each test gets a brand-new in-memory database with a small, hand-made
-dataset (NOT the seed data), so every expected number in a test can be
-worked out by hand. Nothing touches instance/courts.db.
+Each test gets a brand-new database file in a temporary folder, with a
+small, hand-made dataset (NOT the seed data), so every expected number in
+a test can be worked out by hand. Nothing touches instance/courts.db.
+(A file rather than an in-memory database, so a test can open a second
+connection to it, like two people's requests at the same time.)
 
 The pretend "now" is Thursday 26 Nov 2026, 10:00 AM, Manila time.
 Booking functions take `now` as a parameter for exactly this reason:
@@ -22,6 +24,8 @@ Test data
   Users
     1 admin, 2 Ana (verified), 3 Ben (verified),
     4 Cara (NOT verified), 5 the shared walk-in account, 6 front desk at Alpha
+  Payment methods
+    Ana has GCash •••• 4567 (id 1, default). Ben has none.
 """
 from datetime import datetime
 
@@ -34,8 +38,13 @@ TS = "2026-11-01 09:00:00"
 
 
 @pytest.fixture
-def db():
-    conn = connect(":memory:")
+def db_path(tmp_path):
+    return tmp_path / "test.db"
+
+
+@pytest.fixture
+def db(db_path):
+    conn = connect(db_path)
     init_db(conn)
     conn.executescript(f"""
         INSERT INTO locations (id, name, barangay, address, created_at) VALUES
@@ -60,21 +69,52 @@ def db():
                                          multiplier, created_by, created_at) VALUES
             ('Bonifacio Day', NULL, '2026-11-30', '2026-11-30', 1.25, 1, '{TS}'),
             ('Alpha Promo',   1,    '2026-11-30', '2026-11-30', 0.80, 1, '{TS}');
+        INSERT INTO payment_methods (id, user_id, provider, display_label, is_default, created_at)
+        VALUES (1, 2, 'gcash', 'GCash •••• 4567', 1, '{TS}');
     """)
     yield conn
     conn.close()
 
 
-def add_booking(db, user_id, court_id, day, start, end, status="confirmed"):
+def add_coupon(db, code="SAVE", discount_type="percent", value=10, **limits):
+    """Insert a coupon. `limits` can set any other coupons column; returns its id."""
+    columns = {"code": code, "discount_type": discount_type, "discount_value": value,
+               "created_by": 1, "created_at": TS, **limits}
+    eligible = columns.pop("eligible", [])
+    names = ", ".join(columns)
+    marks = ", ".join("?" for _ in columns)
+    cur = db.execute(f"INSERT INTO coupons ({names}) VALUES ({marks})", list(columns.values()))
+    for user_id in eligible:
+        db.execute("INSERT INTO coupon_eligible_users VALUES (?, ?)", (cur.lastrowid, user_id))
+    db.commit()
+    return cur.lastrowid
+
+
+def add_credit(db, user_id, amount_cents):
+    """Give a customer credit (as a staff credit)."""
+    db.execute(
+        """INSERT INTO credit_transactions (user_id, amount_cents, reason, note, created_by, created_at)
+           VALUES (?, ?, 'staff_credit', 'test credit', 1, ?)""",
+        (user_id, amount_cents, TS),
+    )
+    db.commit()
+
+
+def count(db, table):
+    return db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+
+
+def add_booking(db, user_id, court_id, day, start, end, status="confirmed", coupon_id=None):
     """Insert a booking directly (bypassing the rules) to set up a test."""
     cancelled = (TS, user_id) if status == "cancelled" else (None, None)
     db.execute(
         """INSERT INTO bookings (user_id, court_id, booking_date, start_hour, end_hour, status,
-               hourly_rate_cents, subtotal_cents, total_cents, created_at, created_by,
+               hourly_rate_cents, subtotal_cents, coupon_id, total_cents, created_at, created_by,
                cancelled_at, cancelled_by)
-           VALUES (?, ?, ?, ?, ?, ?, 50000, 50000, 50000, ?, ?, ?, ?)""",
-        (user_id, court_id, day, start, end, status, TS, user_id, *cancelled),
+           VALUES (?, ?, ?, ?, ?, ?, 50000, 50000, ?, 50000, ?, ?, ?, ?)""",
+        (user_id, court_id, day, start, end, status, coupon_id, TS, user_id, *cancelled),
     )
+    db.commit()
 
 
 def user(db, user_id):

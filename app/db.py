@@ -7,6 +7,7 @@ keeps it on Flask's `g` object, and closes it when the request ends.
 Outside the website (seed.py), call connect() directly.
 """
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 
 import click
@@ -17,7 +18,9 @@ SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
 
 def connect(path):
     """Open a SQLite connection with the settings this project relies on."""
-    conn = sqlite3.connect(str(path))
+    # timeout: if another request is writing, wait up to 10 seconds for it
+    # to finish instead of failing straight away.
+    conn = sqlite3.connect(str(path), timeout=10)
     # Rows act like dicts: row["email"] instead of row[2].
     conn.row_factory = sqlite3.Row
     # SQLite ignores foreign keys unless each connection turns them on.
@@ -37,6 +40,37 @@ def close_db(exception=None):
     db = g.pop("db", None)
     if db is not None:
         db.close()
+
+
+@contextmanager
+def write_transaction(conn):
+    """
+    All-or-nothing block for changes that must not be interrupted:
+
+        with write_transaction(db):
+            ...check the slot is free...
+            ...insert the booking, payment and credit rows...
+
+    "BEGIN IMMEDIATE" takes SQLite's write lock at the START, before the
+    checks run. A second request trying to book at the same moment waits
+    here until the first one commits, then runs its checks and sees the
+    slot is taken. Without it, both could check "free" before either one
+    saves, and the court would be booked twice.
+
+    If anything inside raises an error, every change is rolled back, so a
+    booking is never saved without its payment, or the other way round.
+    """
+    if conn.in_transaction:
+        # Earlier unsaved changes would be mixed into this transaction.
+        raise RuntimeError("Commit or roll back before starting a write transaction.")
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield conn
+    except BaseException:
+        conn.rollback()
+        raise
+    else:
+        conn.commit()
 
 
 def init_db(conn):

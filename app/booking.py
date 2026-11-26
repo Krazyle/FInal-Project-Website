@@ -9,17 +9,16 @@ Every function takes `now` as a parameter instead of reading the clock
 itself. Pages pass timeutil.now(); tests pass a fixed time, so a test
 gives the same answer whenever it runs.
 
-Step 1 (this file so far): availability, price quotes, search, rule checks.
-Creating, cancelling and checking in bookings come in the next steps.
+Sections: availability and prices (step 1), rule checks (step 1),
+creating a booking (step 2). Cancelling and check-in come in later steps.
 """
 from datetime import datetime, time, timedelta
 
-from . import config, pricing
+from . import config, coupons, credits, payments, pricing
+from .db import write_transaction
+from .errors import BookingError, CouponError  # noqa: F401  (re-exported for pages)
+from .filters import peso
 from .timeutil import format_ts
-
-
-class BookingError(Exception):
-    """A booking request breaks a rule. The message is written for the customer."""
 
 
 # --- Small helpers -------------------------------------------------------------
@@ -294,3 +293,101 @@ def _check_customer_limits(db, user_id, court_id, day, start_hour, end_hour, now
             f"Back-to-back bookings on the same court can't add up to more than "
             f"{config.MAX_BOOKING_HOURS} hours."
         )
+
+
+# --- Price breakdown (checkout page and booking use the same maths) ------------
+
+def price_breakdown(db, user, court, day, hours, now, coupon_code=None):
+    """
+    Everything the checkout page shows, in the order money is applied:
+
+        subtotal        rate × hours × holiday/event multiplier
+      − discount        from the coupon, if any
+      = total           what the booking costs
+      − credits used    the customer's credit balance goes first
+      = charge          what's left for the saved payment method
+
+    Raises CouponError if a coupon code was entered but can't be used.
+    Writes nothing, so the checkout page can call it freely.
+    """
+    breakdown = quote(db, court, day, hours)
+    subtotal = breakdown["subtotal_cents"]
+
+    coupon, discount = None, 0
+    if coupon_code and coupon_code.strip():
+        coupon = coupons.validate(db, coupon_code, user, court["location_id"], subtotal, now)
+        discount = pricing.discount_cents(coupon, subtotal)
+    total = subtotal - discount
+
+    # The shared walk-in account never holds credit (see schema.sql).
+    balance = 0 if user["role"] == "walk_in" else credits.balance(db, user["id"])
+    credits_used = min(balance, total)
+
+    breakdown.update(
+        coupon=coupon,
+        discount_cents=discount,
+        total_cents=total,
+        credit_balance_cents=balance,
+        credits_used_cents=credits_used,
+        charge_cents=total - credits_used,
+    )
+    return breakdown
+
+
+# --- Creating a booking (online, by the customer) --------------------------------
+
+def create_booking(db, user, court_id, day, start_hour, hours, now,
+                   coupon_code=None, payment_method_id=None):
+    """
+    Book a court for a customer, paying with credits first and then a
+    saved payment method. Returns (booking_id, breakdown).
+
+    Everything happens inside one write transaction (see db.write_transaction):
+      1. check every rule again, so a court taken since the checkout page
+         was shown is caught here
+      2. work out the price, coupon and credits
+      3. save the booking, the credit spent and the payment
+    If any step fails, nothing is saved and BookingError explains why.
+
+    payment_method_id: which saved method to charge; the default if None.
+    Counter bookings (walk-ins, cash) are added in step 4.
+    """
+    with write_transaction(db):
+        court = check_booking_allowed(db, user, court_id, day, start_hour, hours, now)
+        breakdown = price_breakdown(db, user, court, day, hours, now, coupon_code)
+
+        method = None
+        if breakdown["charge_cents"] > 0:
+            if payment_method_id is not None:
+                method = payments.get_method(db, user["id"], payment_method_id)
+                if method is None:
+                    raise BookingError("That payment method wasn't found. Please choose another.")
+            else:
+                method = payments.get_default(db, user["id"])
+                if method is None:
+                    raise BookingError(f"Add a payment method to pay the remaining "
+                                       f"{peso(breakdown['charge_cents'])}.")
+
+        coupon = breakdown["coupon"]
+        cur = db.execute(
+            """
+            INSERT INTO bookings (user_id, court_id, booking_date, start_hour, end_hour,
+                status, hourly_rate_cents, multiplier, subtotal_cents, coupon_id,
+                discount_cents, total_cents, created_at, created_by)
+            VALUES (?, ?, ?, ?, ?, 'confirmed', ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (user["id"], court_id, day.isoformat(), start_hour, start_hour + hours,
+             breakdown["hourly_rate_cents"], breakdown["multiplier"], breakdown["subtotal_cents"],
+             coupon["id"] if coupon else None, breakdown["discount_cents"],
+             breakdown["total_cents"], format_ts(now), user["id"]),
+        )
+        booking_id = cur.lastrowid
+
+        if breakdown["credits_used_cents"]:
+            credits.record(db, user["id"], -breakdown["credits_used_cents"], "booking_payment",
+                           now, booking_id=booking_id, location_id=court["location_id"])
+        if method is not None:
+            payments.charge(db, booking_id, method["id"], breakdown["charge_cents"], now)
+
+    breakdown["payment_method"] = method
+    return booking_id, breakdown
