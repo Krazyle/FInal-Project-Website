@@ -24,7 +24,7 @@ METHODS = ("gcash", "maya", "card", "cash", "credits")
 METHOD_LABELS = {"gcash": "GCash", "maya": "Maya", "card": "Card", "cash": "Cash",
                  "credits": "Credits"}
 
-_CHANNEL_SQL = """(CASE WHEN b.created_by = b.user_id THEN 'online'
+CHANNEL_SQL = """(CASE WHEN b.created_by = b.user_id THEN 'online'
                         WHEN u.role = 'walk_in'       THEN 'walk_in'
                         ELSE 'counter_account' END)"""
 
@@ -33,7 +33,7 @@ def by_channel(db, period, location_id=None):
     """Bookings, played bookings and revenue per channel, with each one's share of revenue."""
     where_sql, params = where(period, location_id)
     found = {r["channel"]: r for r in db.execute(
-        f"""SELECT {_CHANNEL_SQL} AS channel, COUNT(*) AS bookings,
+        f"""SELECT {CHANNEL_SQL} AS channel, COUNT(*) AS bookings,
                    SUM({PLAYED}) AS played_bookings, SUM({KEPT_REVENUE}) AS revenue_cents
             {FROM_BOOKINGS_AND_OWNER} {where_sql}
             GROUP BY channel""",

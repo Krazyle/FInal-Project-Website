@@ -124,6 +124,14 @@ A class project: a booking website for a tennis and pickleball business with 10 
 - **Location comparison** (admin only) is built from `common.py`. A test checks every row matches what the other topic files report for that location.
 - **For Day 6:** a year for the whole business, with every section on one page, takes about 4–5 s, because several sections each recalculate capacity. Fixes: a 30-day default view, loading sections separately, or sharing one capacity calculation per page.
 
+**CSV export** (`analytics/export.py`):
+- **Two kinds:** one CSV per dashboard section, plus raw bookings (one row per booking). Managers export their own location only; the location comparison is admin-only.
+- **Money** in pesos with two decimals (`1500.50`), converted from centavos with integer maths. **Rates** as decimals (`0.4213`). **Dates** in ISO format.
+- **Customers by ID only:** no names, emails or phone numbers. Staff names appear in the staff credits export.
+- **Excel safety:** a BOM marker so "ñ" shows correctly, and text starting with `= + - @` gets a leading `'` so Excel can't run it as a formula.
+- **Streamed row by row:** a year of raw bookings (86k rows, 13 MB) uses 0.3 MB of memory. Its revenue and refunded columns sum exactly to the dashboard totals.
+- **For Day 6:** that year-long export takes about 6.5 s, during which the single live worker serves no one else. Options: accept it, limit raw exports to about 3 months at a time, or speed up the writer.
+
 **Date filters:** Today, Last 7 days, Last 30 days, Month to date, Quarter to date, Year to date, and a custom range. Each figure shows the change from the previous period of the same length. Charts can be grouped by day, week or month.
 
 **Metrics**
