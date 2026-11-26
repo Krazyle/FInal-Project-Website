@@ -33,3 +33,7 @@ class CourtError(RuleError):
 
 class AccountError(RuleError):
     """An account change isn't allowed (staff accounts, profile changes)."""
+
+
+class EventError(RuleError):
+    """A holiday or local event (price change) can't be saved."""

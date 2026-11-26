@@ -187,9 +187,11 @@ CREATE TABLE payment_methods (
 -- ---------------------------------------------------------------------
 -- pricing_adjustments: holidays (location_id NULL, admin-created) and
 -- local events (location_id set, admin or that location's manager).
--- multiplier > 1 raises the price, < 1 discounts it.
+-- multiplier > 1 raises the price, < 1 discounts it, 0 makes it free.
 -- If a location-specific row and an all-locations row both cover a
 -- date, the location-specific row wins (handled in pricing.py).
+-- Two rows of the SAME scope (two all-location holidays, or two events at
+-- one location) may not overlap; events.py checks this.
 -- ---------------------------------------------------------------------
 CREATE TABLE pricing_adjustments (
     id           INTEGER PRIMARY KEY,
@@ -197,7 +199,7 @@ CREATE TABLE pricing_adjustments (
     location_id  INTEGER REFERENCES locations(id),      -- NULL = all locations
     start_date   TEXT    NOT NULL,
     end_date     TEXT    NOT NULL,
-    multiplier   REAL    NOT NULL CHECK (multiplier > 0),
+    multiplier   REAL    NOT NULL CHECK (multiplier >= 0),   -- 0 = free; no upper limit (decided)
     created_by   INTEGER NOT NULL REFERENCES users(id),
     created_at   TEXT    NOT NULL,
     CHECK (end_date >= start_date)

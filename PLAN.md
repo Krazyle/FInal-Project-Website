@@ -31,6 +31,9 @@ A class project: a booking website for a tennis and pickleball business with 10 
 **Pricing**
 - Each court has a weekday rate and a weekend rate.
 - Holidays (all locations, admin) and local events (one location, admin or that location's manager) multiply the price. If both apply, the local event wins.
+  - **Multiplier:** any number of 0 or more. 0 means free; there's no upper limit, and staff are responsible for typing it carefully. Only negative numbers are refused. *(Day 6, optional: the form previews the resulting price before saving.)*
+  - **No overlaps within the same scope:** two holidays, or two events at one location. A local event may overlap a holiday.
+  - **Only upcoming ones** can be edited or removed. One in progress can only be **ended early** (today becomes its last day). Past ones are locked. New ones can't start in the past.
 - Only the admin changes court rates.
 
 **Coupons**
