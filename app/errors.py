@@ -29,3 +29,7 @@ class CreditError(RuleError):
 
 class CourtError(RuleError):
     """A change to a court isn't allowed."""
+
+
+class AccountError(RuleError):
+    """An account change isn't allowed (staff accounts, profile changes)."""

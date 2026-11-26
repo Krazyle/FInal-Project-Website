@@ -83,6 +83,10 @@ A class project: a booking website for a tennis and pickleball business with 10 
 - Verification and "forgot password" codes are not actually sent. Each request is recorded in the database, and the user types the demo code from `config.py`, which is listed in the README.
 - "Forgot password" always shows the same message, so it doesn't reveal which accounts exist.
 - Nobody, not even the admin, can set another user's password.
+- **New staff accounts are invites.** The admin (any location) or a manager (own location, front desk only) creates the account with a random password nobody knows. The new person receives a simulated code and chooses their own password on the forgot-password page.
+  - Staff need an email, which counts as verified straight away; a phone is optional.
+  - Deactivating a staff account logs them out and blocks login, but keeps their history.
+- **Profile changes:** name; adding, changing or removing your email or phone. A new or changed contact must be verified again, and your last contact can't be removed. Changing your password needs the current one.
 
 **Time:** everything is in Manila time. Python always supplies the time, because the hosting server's clock runs on UTC.
 
