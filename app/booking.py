@@ -237,7 +237,12 @@ def _check_time_request(day, start_hour, hours, now, at_counter=False):
         raise BookingError("That date has already passed.")
     if day > last:
         raise BookingError(f"You can book up to {config.BOOKING_WINDOW_DAYS} days ahead.")
-    if datetime.combine(day, time(start_hour)) <= now:
+    start = datetime.combine(day, time(start_hour))
+    # Online, a slot must start in the future. At the counter, the hour that
+    # is already under way can still be sold (someone walking in at 10:05
+    # can take the 10–11 slot), but not an hour that has fully passed.
+    latest_start = now - timedelta(hours=1) if at_counter else now
+    if start <= latest_start:
         raise BookingError("That time has already started or passed.")
 
 
@@ -376,7 +381,7 @@ def create_booking(db, user, court_id, day, start_hour, hours, now,
     If any step fails, nothing is saved and BookingError explains why.
 
     payment_method_id: which saved method to charge; the default if None.
-    Counter bookings (walk-ins, cash) are added in step 4.
+    Counter bookings (walk-ins, cash) are in frontdesk.py.
     """
     with write_transaction(db):
         court = check_booking_allowed(db, user, court_id, day, start_hour, hours, now)
@@ -394,26 +399,37 @@ def create_booking(db, user, court_id, day, start_hour, hours, now,
                     raise BookingError(f"Add a payment method to pay the remaining "
                                        f"{peso(breakdown['charge_cents'])}.")
 
-        coupon = breakdown["coupon"]
-        cur = db.execute(
-            """
-            INSERT INTO bookings (user_id, court_id, booking_date, start_hour, end_hour,
-                status, hourly_rate_cents, multiplier, subtotal_cents, coupon_id,
-                discount_cents, total_cents, created_at, created_by)
-            VALUES (?, ?, ?, ?, ?, 'confirmed', ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (user["id"], court_id, day.isoformat(), start_hour, start_hour + hours,
-             breakdown["hourly_rate_cents"], breakdown["multiplier"], breakdown["subtotal_cents"],
-             coupon["id"] if coupon else None, breakdown["discount_cents"],
-             breakdown["total_cents"], format_ts(now), user["id"]),
-        )
-        booking_id = cur.lastrowid
-
-        if breakdown["credits_used_cents"]:
-            credits.record(db, user["id"], -breakdown["credits_used_cents"], "booking_payment",
-                           now, booking_id=booking_id, location_id=court["location_id"])
+        booking_id = save_booking(db, user, court, day, start_hour, hours, breakdown, now,
+                                  created_by=user["id"])
         if method is not None:
             payments.charge(db, booking_id, method["id"], breakdown["charge_cents"], now)
 
     breakdown["payment_method"] = method
     return booking_id, breakdown
+
+
+def save_booking(db, user, court, day, start_hour, hours, breakdown, now, created_by,
+                 walk_in_name=None, walk_in_phone=None):
+    """
+    Insert the booking row and the credits it spends. Shared by online
+    bookings (above) and counter bookings (frontdesk.py); the caller then
+    records how the rest was paid. Must run inside write_transaction.
+    """
+    coupon = breakdown["coupon"]
+    cur = db.execute(
+        """
+        INSERT INTO bookings (user_id, court_id, booking_date, start_hour, end_hour,
+            status, hourly_rate_cents, multiplier, subtotal_cents, coupon_id,
+            discount_cents, total_cents, walk_in_name, walk_in_phone, created_at, created_by)
+        VALUES (?, ?, ?, ?, ?, 'confirmed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (user["id"], court["id"], day.isoformat(), start_hour, start_hour + hours,
+         breakdown["hourly_rate_cents"], breakdown["multiplier"], breakdown["subtotal_cents"],
+         coupon["id"] if coupon else None, breakdown["discount_cents"], breakdown["total_cents"],
+         walk_in_name, walk_in_phone, format_ts(now), created_by),
+    )
+    booking_id = cur.lastrowid
+    if breakdown["credits_used_cents"]:
+        credits.record(db, user["id"], -breakdown["credits_used_cents"], "booking_payment",
+                       now, booking_id=booking_id, location_id=court["location_id"])
+    return booking_id

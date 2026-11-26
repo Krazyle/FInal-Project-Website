@@ -12,9 +12,11 @@ Pages are grouped into blueprints, one per area of the site:
   manager   location manager   (/manager)
   admin     business admin     (/admin)
 """
-from flask import Flask, render_template
+from datetime import timedelta
 
-from . import admin, auth, config, csrf, customer, db, desk, filters, manager
+from flask import Flask, render_template, request
+
+from . import admin, auth, config, csrf, customer, db, desk, filters, frontdesk, manager, timeutil
 
 
 def create_app():
@@ -29,8 +31,31 @@ def create_app():
     for blueprint in (auth.bp, customer.bp, desk.bp, manager.bp, admin.bp):
         app.register_blueprint(blueprint)
 
+    register_auto_close(app)
     register_error_pages(app)
     return app
+
+
+def register_auto_close(app):
+    """
+    Mark finished bookings "completed" or "no_show" (frontdesk.close_finished_bookings).
+
+    The free hosting plan has no scheduled tasks, so this runs at the start
+    of a page request instead: at most once a minute, and never for CSS/JS
+    files. Any page anyone opens keeps the statuses up to date, so the
+    front desk list and dashboards never show a finished game as upcoming.
+    """
+    last_run = {"at": None}
+
+    @app.before_request
+    def close_finished():
+        if request.endpoint == "static":
+            return
+        now = timeutil.now()
+        if last_run["at"] and now - last_run["at"] < timedelta(minutes=1):
+            return
+        last_run["at"] = now
+        frontdesk.close_finished_bookings(db.get_db(), now)
 
 
 def register_error_pages(app):

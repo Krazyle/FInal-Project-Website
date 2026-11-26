@@ -12,7 +12,6 @@ check runs on the SERVER for every request. Hiding a menu link is not
 security; this is.
 """
 import functools
-import re
 import sqlite3
 
 from flask import (Blueprint, abort, flash, g, redirect, render_template,
@@ -22,11 +21,10 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from . import config, timeutil, verification
 from .db import get_db
 from .timeutil import format_ts
+from .users import (EMAIL_PATTERN, PHONE_PATTERN, find_user, is_verified,
+                    normalize_email, normalize_phone)
 
 bp = Blueprint("auth", __name__)
-
-EMAIL_PATTERN = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
-PHONE_PATTERN = re.compile(r"09\d{9}")             # 11-digit PH mobile, e.g. 09171234567
 
 # The page each role lands on after logging in.
 ROLE_HOME = {
@@ -38,36 +36,7 @@ ROLE_HOME = {
 VERIFIED_COLUMN = {"email": "email_verified_at", "sms": "phone_verified_at"}
 
 
-# --- Helpers ---------------------------------------------------------------
-
-def normalize_email(text):
-    text = (text or "").strip().lower()
-    return text or None
-
-
-def normalize_phone(text):
-    """'0917 123 4567', '+63 917-123-4567' -> '09171234567'."""
-    digits = re.sub(r"\D", "", text or "")
-    if digits.startswith("63") and len(digits) == 12:
-        digits = "0" + digits[2:]
-    return digits or None
-
-
-def find_user(db, identifier):
-    """Find a user by email OR phone, whichever was typed."""
-    identifier = (identifier or "").strip()
-    if "@" in identifier:
-        return db.execute("SELECT * FROM users WHERE email = ?",
-                          (normalize_email(identifier),)).fetchone()
-    phone = normalize_phone(identifier)
-    if not phone:
-        return None
-    return db.execute("SELECT * FROM users WHERE phone = ?", (phone,)).fetchone()
-
-
-def is_verified(user):
-    return bool(user["email_verified_at"] or user["phone_verified_at"])
-
+# --- Helpers (finding users and cleaning input live in users.py) -----------
 
 def home_url(user):
     return url_for(ROLE_HOME[user["role"]])
