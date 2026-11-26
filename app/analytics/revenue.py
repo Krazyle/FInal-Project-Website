@@ -4,27 +4,8 @@ Revenue: headline figures, revenue over time, by court and by sport.
 Topic file: imports only `common` and `periods` (see PLAN.md).
 Revenue always follows common.KEPT_REVENUE, never a rule of its own.
 """
-from datetime import timedelta
-
-from .common import FROM_BOOKINGS, KEPT_REVENUE, PLAYED, percent_change, where
-
-GROUPINGS = ("day", "week", "month")
-
-# How SQL turns a booking date into its chart bucket, and the same in Python
-# (used to list every bucket, including empty ones, so the chart has no gaps).
-_BUCKET_SQL = {
-    "day": "b.booking_date",
-    "week": "date(b.booking_date, '-6 days', 'weekday 1')",   # the Monday on or before
-    "month": "strftime('%Y-%m-01', b.booking_date)",
-}
-
-
-def _bucket_start(day, group):
-    if group == "day":
-        return day
-    if group == "week":
-        return day - timedelta(days=day.weekday())
-    return day.replace(day=1)
+from .common import (BUCKET_SQL, FROM_BOOKINGS, GROUPINGS, KEPT_REVENUE, PLAYED, bucket_start,
+                     percent_change, where)
 
 
 def summary(db, period, location_id=None):
@@ -82,7 +63,7 @@ def over_time(db, period, location_id=None, group="day"):
     """
     if group not in GROUPINGS:
         raise ValueError(f"group must be one of {GROUPINGS}")
-    bucket = _BUCKET_SQL[group]
+    bucket = BUCKET_SQL[group]
     where_sql, params = where(period, location_id)
     rows = db.execute(
         f"""
@@ -99,7 +80,7 @@ def over_time(db, period, location_id=None, group="day"):
 
     result, seen = [], set()
     for day in period.dates():
-        start = _bucket_start(day, group).isoformat()
+        start = bucket_start(day, group).isoformat()
         if start in seen:
             continue
         seen.add(start)

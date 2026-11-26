@@ -2,7 +2,7 @@
 Day 3, step 5: staff credits and turning a court off/on.
 "Now" is Thu 26 Nov 2026, 10:00 (see conftest.py). Mia (7) manages Alpha.
 """
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 
@@ -106,7 +106,7 @@ def test_a_turned_off_court_cannot_be_booked_until_turned_on(db):
     courts.turn_off_court(db, user(db, ADMIN), 1, "Repairs", NOW)
     with pytest.raises(BookingError, match="isn't available"):
         booking.check_booking_allowed(db, user(db, ANA), 1, date(2026, 11, 27), 18, 1, NOW)
-    courts.turn_on_court(db, user(db, ADMIN), 1)
+    courts.turn_on_court(db, user(db, ADMIN), 1, NOW)
     booking.check_booking_allowed(db, user(db, ANA), 1, date(2026, 11, 27), 18, 1, NOW)
 
 
@@ -115,7 +115,7 @@ def test_manager_turns_their_own_courts_off_and_on(db):
     result = courts.turn_off_court(db, user(db, MGR_ALPHA), 1, "Flooded", NOW)
     assert result["cancelled"] == 1
     assert status_of(db, later_today)[:3] == ("cancelled", "business", 100)
-    courts.turn_on_court(db, user(db, MGR_ALPHA), 1)
+    courts.turn_on_court(db, user(db, MGR_ALPHA), 1, NOW)
 
 
 def test_manager_cannot_touch_another_locations_courts(db):
@@ -123,7 +123,7 @@ def test_manager_cannot_touch_another_locations_courts(db):
         courts.turn_off_court(db, user(db, MGR_ALPHA), 4, "x", NOW)          # Bravo's court
     courts.turn_off_court(db, user(db, ADMIN), 4, "Repairs", NOW)          # the admin can
     with pytest.raises(CourtError, match="your own location"):
-        courts.turn_on_court(db, user(db, MGR_ALPHA), 4)
+        courts.turn_on_court(db, user(db, MGR_ALPHA), 4, NOW)
 
 
 @pytest.mark.parametrize("actor", [DESK, ANA])
@@ -138,7 +138,7 @@ def test_turning_off_needs_a_reason_and_a_change(db):
     with pytest.raises(CourtError, match="already off"):
         courts.turn_off_court(db, user(db, ADMIN), 3, "x", NOW)       # court 3 is already off
     with pytest.raises(CourtError, match="already on"):
-        courts.turn_on_court(db, user(db, ADMIN), 1)
+        courts.turn_on_court(db, user(db, ADMIN), 1, NOW)
 
 
 def test_turning_off_is_all_or_nothing(db, monkeypatch):
@@ -161,6 +161,25 @@ def test_turning_off_is_all_or_nothing(db, monkeypatch):
     assert status_of(db, first)[0] == status_of(db, second)[0] == "confirmed"
     assert db.execute("SELECT is_active FROM courts WHERE id = 1").fetchone()[0] == 1
     assert count(db, "credit_transactions") == 0
+    assert count(db, "court_status_changes") == 1          # only court 3's row from the test data
+    assert courts.status_mismatches(db) == []
+
+
+def test_history_records_every_change_and_stays_in_sync(db):
+    courts.turn_off_court(db, user(db, MGR_ALPHA), 1, "Net broke", NOW)
+    courts.turn_on_court(db, user(db, ADMIN), 1, datetime(2026, 11, 27, 6), reason="Net replaced")
+    rows = [tuple(r) for r in db.execute(
+        "SELECT is_active, changed_at, changed_by, reason FROM court_status_changes "
+        "WHERE court_id = 1 ORDER BY id")]
+    assert rows == [(0, "2026-11-26 10:00:00", MGR_ALPHA, "Net broke"),
+                    (1, "2026-11-27 06:00:00", ADMIN, "Net replaced")]
+    assert courts.status_mismatches(db) == []
+
+
+def test_mismatch_check_finds_a_court_changed_outside_courts_py(db):
+    db.execute("UPDATE courts SET is_active = 0 WHERE id = 2")      # skipping courts.py
+    db.commit()
+    assert [r["id"] for r in courts.status_mismatches(db)] == [2]
 
 
 def test_every_rule_error_is_a_RuleError(db):

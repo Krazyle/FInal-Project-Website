@@ -31,6 +31,7 @@ DROP TABLE IF EXISTS coupons;
 DROP TABLE IF EXISTS pricing_adjustments;
 DROP TABLE IF EXISTS payment_methods;
 DROP TABLE IF EXISTS verification_requests;
+DROP TABLE IF EXISTS court_status_changes;
 DROP TABLE IF EXISTS users;
 DROP TABLE IF EXISTS courts;
 DROP TABLE IF EXISTS locations;
@@ -60,6 +61,12 @@ CREATE TABLE locations (
 -- a minimum number of rows).
 -- Turning a court off (is_active = 0) cancels its upcoming bookings
 -- with a 100% refund; that is done in Python.
+-- is_active is the court's state NOW (fast to check when booking);
+-- court_status_changes below is its state OVER TIME (for statistics).
+-- Only courts.py changes them, always both in the same transaction, and
+-- a test checks they agree.
+-- created_at: when the court opened. Statistics count its hours from then,
+-- so a court added later doesn't make past months look emptier.
 -- ---------------------------------------------------------------------
 CREATE TABLE courts (
     id                   INTEGER PRIMARY KEY,
@@ -70,6 +77,7 @@ CREATE TABLE courts (
     weekday_rate_cents   INTEGER NOT NULL CHECK (weekday_rate_cents > 0),  -- per hour
     weekend_rate_cents   INTEGER NOT NULL CHECK (weekend_rate_cents > 0),  -- per hour
     is_active            INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    created_at           TEXT    NOT NULL,
     UNIQUE (location_id, name)
 );
 
@@ -110,6 +118,24 @@ CREATE TABLE users (
         (role IN ('front_desk', 'manager')           AND location_id IS NOT NULL) OR
         (role IN ('customer', 'admin', 'walk_in')    AND location_id IS NULL)
     )
+);
+
+
+-- ---------------------------------------------------------------------
+-- court_status_changes: every time a court was turned off or back on,
+-- by whom and why. Together with courts.created_at it tells the
+-- statistics which hours each court was actually open, so a closure
+-- doesn't look like empty courts, and utilization can't pass 100%.
+-- A court with no rows here has been on since it was created.
+-- ---------------------------------------------------------------------
+CREATE TABLE court_status_changes (
+    id          INTEGER PRIMARY KEY,
+    court_id    INTEGER NOT NULL REFERENCES courts(id),
+    is_active   INTEGER NOT NULL CHECK (is_active IN (0, 1)),   -- the state it changed TO
+    changed_at  TEXT    NOT NULL,
+    changed_by  INTEGER NOT NULL REFERENCES users(id),
+    reason      TEXT,
+    CHECK (is_active = 1 OR reason IS NOT NULL)                -- turning off needs a reason
 );
 
 
@@ -362,6 +388,7 @@ CREATE TABLE credit_transactions (
 -- (Primary keys and UNIQUE columns already get an index automatically.)
 -- ---------------------------------------------------------------------
 CREATE INDEX idx_courts_location        ON courts(location_id);
+CREATE INDEX idx_court_status_court     ON court_status_changes(court_id, changed_at);
 CREATE INDEX idx_users_location         ON users(location_id);
 CREATE INDEX idx_bookings_court_date    ON bookings(court_id, booking_date);  -- availability check
 CREATE INDEX idx_bookings_date          ON bookings(booking_date);            -- dashboards, date search

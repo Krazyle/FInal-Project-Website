@@ -51,6 +51,14 @@ MAX_UPCOMING_BOOKINGS = 2      # bookings a customer may hold at once
 BOOKING_WINDOW_DAYS = 14       # how far ahead customers can book
 WEEKEND_DAYS = (5, 6)          # Saturday, Sunday (Python: Monday = 0)
 
+# Peak hours, for the statistics only (prices use weekday/weekend rates).
+# (first hour, end hour): an hour counts as peak if first <= hour < end.
+# A business decision: change here if the business defines peak differently.
+PEAK_HOURS = {
+    "weekday": (17, 22),       # 5 PM – 10 PM, after work
+    "weekend": (7, 12),        # 7 AM – 12 PM, weekend mornings
+}
+
 # Front desk can check customers in from this many minutes before the
 # start until the end of the slot, and undo a check-in until the slot ends.
 CHECK_IN_OPENS_MINUTES_BEFORE = 30

@@ -63,7 +63,7 @@ def turn_off_court(db, actor, court_id, reason, now):
         if not court["is_active"]:
             raise CourtError("That court is already off.")
 
-        db.execute("UPDATE courts SET is_active = 0 WHERE id = ?", (court_id,))
+        _set_active(db, court_id, False, actor, now, reason)
         refunded = 0
         bookings = upcoming_bookings(db, court_id, now)
         for b in bookings:
@@ -73,10 +73,44 @@ def turn_off_court(db, actor, court_id, reason, now):
     return {"cancelled": len(bookings), "refunded_cents": refunded}
 
 
-def turn_on_court(db, actor, court_id):
+def turn_on_court(db, actor, court_id, now, reason=None):
     """Make a court bookable again. Cancelled bookings stay cancelled."""
     with write_transaction(db):
         court = _load_court_for(db, actor, court_id)
         if court["is_active"]:
             raise CourtError("That court is already on.")
-        db.execute("UPDATE courts SET is_active = 1 WHERE id = ?", (court_id,))
+        _set_active(db, court_id, True, actor, now, (reason or "").strip() or None)
+
+
+def _set_active(db, court_id, active, actor, now, reason):
+    """
+    THE only place a court's on/off state changes. It updates both records
+    together: courts.is_active (its state now) and a court_status_changes
+    row (its state over time). The caller's write_transaction makes them
+    succeed or fail as one, so they can't disagree.
+    """
+    db.execute("UPDATE courts SET is_active = ? WHERE id = ?", (int(active), court_id))
+    db.execute(
+        """INSERT INTO court_status_changes (court_id, is_active, changed_at, changed_by, reason)
+           VALUES (?, ?, ?, ?, ?)""",
+        (court_id, int(active), format_ts(now), actor["id"], reason),
+    )
+
+
+def status_mismatches(db):
+    """
+    Courts whose is_active disagrees with their latest history row (or, with
+    no history, isn't on). Should always be empty; tests check it.
+    """
+    return db.execute(
+        """
+        SELECT c.id, c.is_active,
+               COALESCE((SELECT s.is_active FROM court_status_changes s
+                         WHERE s.court_id = c.id
+                         ORDER BY s.changed_at DESC, s.id DESC LIMIT 1), 1) AS history_says
+        FROM courts c
+        WHERE c.is_active <> COALESCE((SELECT s.is_active FROM court_status_changes s
+                                       WHERE s.court_id = c.id
+                                       ORDER BY s.changed_at DESC, s.id DESC LIMIT 1), 1)
+        """
+    ).fetchall()

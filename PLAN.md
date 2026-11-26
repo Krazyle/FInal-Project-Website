@@ -95,6 +95,13 @@ A class project: a booking website for a tennis and pickleball business with 10 
 - Bookings paid with credit count normally. The refund that created the credit was already taken off, so nothing is counted twice.
 - The admin also sees **unspent credits**: court time the business still owes customers.
 
+**How utilization is counted:** utilization = booked hours ÷ open hours.
+- **Occupied hours:** completed, no-show and confirmed bookings. A no-show still blocked the court, and confirmed bookings show how full upcoming days are. Cancelled bookings freed the court, so they don't count.
+- **Attended hours:** completed bookings only. The gap to occupied is the no-show effect.
+- **Open hours:** an hour counts only if, when it started, the court already existed (`courts.created_at`) and was on (`court_status_changes`). Closures and new courts therefore don't distort the numbers, and utilization can't pass 100%.
+- **Changes in a rate** are shown in percentage points, e.g. 42% → 45% is +3 points.
+- **Peak hours** are fixed in `config.py`: weekdays 5–10 PM, weekends 7 AM–12 PM. They're used for the statistics only, not prices.
+
 **Date filters:** Today, Last 7 days, Last 30 days, Month to date, Quarter to date, Year to date, and a custom range. Each figure shows the change from the previous period of the same length. Charts can be grouped by day, week or month.
 
 **Metrics**

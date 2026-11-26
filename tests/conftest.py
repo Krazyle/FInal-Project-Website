@@ -15,8 +15,9 @@ Test data
   Alpha (location 1), open 6–22
     court 1  Tennis 1      outdoor  ₱500 weekday / ₱650 weekend
     court 2  Pickleball 1  indoor   ₱400 / ₱550
-    court 3  Tennis 2      TURNED OFF
+    court 3  Tennis 2      TURNED OFF on 1 Oct 2026 (history row by the admin)
   Bravo (location 2), open 6–22
+  All courts opened 1 Jan 2026, 00:00.
     court 4  Pickleball 1  outdoor  ₱450 / ₱600
   Pricing adjustments on Mon 30 Nov 2026
     all locations: "Bonifacio Day" ×1.25
@@ -52,11 +53,11 @@ def db(db_path):
             (1, 'Alpha', 'Poblacion', '1 Test St.', '{TS}'),
             (2, 'Bravo', 'Bel-Air',   '2 Test St.', '{TS}');
         INSERT INTO courts (id, location_id, name, sport, is_indoor,
-                            weekday_rate_cents, weekend_rate_cents, is_active) VALUES
-            (1, 1, 'Tennis 1',     'tennis',     0, 50000, 65000, 1),
-            (2, 1, 'Pickleball 1', 'pickleball', 1, 40000, 55000, 1),
-            (3, 1, 'Tennis 2',     'tennis',     0, 50000, 65000, 0),
-            (4, 2, 'Pickleball 1', 'pickleball', 0, 45000, 60000, 1);
+                            weekday_rate_cents, weekend_rate_cents, is_active, created_at) VALUES
+            (1, 1, 'Tennis 1',     'tennis',     0, 50000, 65000, 1, '2026-01-01 00:00:00'),
+            (2, 1, 'Pickleball 1', 'pickleball', 1, 40000, 55000, 1, '2026-01-01 00:00:00'),
+            (3, 1, 'Tennis 2',     'tennis',     0, 50000, 65000, 0, '2026-01-01 00:00:00'),
+            (4, 2, 'Pickleball 1', 'pickleball', 0, 45000, 60000, 1, '2026-01-01 00:00:00');
         INSERT INTO users (id, email, password_hash, full_name, role, location_id,
                            email_verified_at, created_at) VALUES
             (1, 'admin@t.example', 'x', 'Admin', 'admin',      NULL, '{TS}', '{TS}'),
@@ -74,6 +75,8 @@ def db(db_path):
             ('Alpha Promo',   1,    '2026-11-30', '2026-11-30', 0.80, 1, '{TS}');
         INSERT INTO payment_methods (id, user_id, provider, display_label, is_default, created_at)
         VALUES (1, 2, 'gcash', 'GCash •••• 4567', 1, '{TS}');
+        INSERT INTO court_status_changes (court_id, is_active, changed_at, changed_by, reason)
+        VALUES (3, 0, '2026-10-01 00:00:00', 1, 'Resurfacing');
     """)
     yield conn
     conn.close()

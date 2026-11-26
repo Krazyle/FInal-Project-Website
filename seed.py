@@ -233,7 +233,25 @@ def insert_locations(conn, created):
     return locations
 
 
-def insert_courts(conn, locations):
+def _add_court(conn, location_id, name, sport, indoor, weekday_pesos, weekend_pesos, opened):
+    court = {
+        "location_id": location_id, "name": name, "sport": sport, "is_indoor": int(indoor),
+        "weekday_rate_cents": pesos(weekday_pesos), "weekend_rate_cents": pesos(weekend_pesos),
+        "created_at": ts(opened),
+    }
+    cur = conn.execute(
+        """INSERT INTO courts (location_id, name, sport, is_indoor,
+                               weekday_rate_cents, weekend_rate_cents, created_at)
+           VALUES (:location_id, :name, :sport, :is_indoor,
+                   :weekday_rate_cents, :weekend_rate_cents, :created_at)""",
+        court,
+    )
+    # Used by this script only: when the court exists, and when it was off.
+    court.update(id=cur.lastrowid, opened=opened, closures=[])
+    return court
+
+
+def insert_courts(conn, locations, opened):
     courts = []
     for loc in locations:
         counts = {"tennis": random.randint(2, 3), "pickleball": random.randint(2, 5)}
@@ -245,21 +263,46 @@ def insert_courts(conn, locations):
                 if indoor:
                     weekday += 100
                 weekend = weekday + random.choice([150, 200])
-                court = {
-                    "location_id": loc["id"], "name": f"{sport.title()} {number}",
-                    "sport": sport, "is_indoor": int(indoor),
-                    "weekday_rate_cents": pesos(weekday), "weekend_rate_cents": pesos(weekend),
-                }
-                cur = conn.execute(
-                    """INSERT INTO courts (location_id, name, sport, is_indoor,
-                                           weekday_rate_cents, weekend_rate_cents)
-                       VALUES (:location_id, :name, :sport, :is_indoor,
-                               :weekday_rate_cents, :weekend_rate_cents)""",
-                    court,
-                )
-                court["id"] = cur.lastrowid
-                courts.append(court)
+                courts.append(_add_court(conn, loc["id"], f"{sport.title()} {number}", sport,
+                                         indoor, weekday, weekend, opened))
     return courts
+
+
+def add_new_court(conn, locations, courts, today):
+    """
+    One court opened 120 days ago (pickleball's growth), so the statistics
+    show a court that only counts from the day it opened.
+    """
+    loc = next(l for l in locations if l["name"] == "Bangkal")
+    number = 1 + sum(1 for c in courts if c["location_id"] == loc["id"] and c["sport"] == "pickleball")
+    opened = datetime.combine(today - timedelta(days=120), time(6))
+    courts.append(_add_court(conn, loc["id"], f"Pickleball {number}", "pickleball", True, 550, 700, opened))
+
+
+def add_court_closure(conn, locations, courts, staff, today):
+    """
+    One court closed for two weeks of resurfacing in the rainy season,
+    turned off and back on by its location's manager (history rows written
+    directly here, as courts.py would; no bookings exist in that time
+    because place_bookings() skips closed hours).
+    """
+    loc = next(l for l in locations if l["name"] == "Salcedo")
+    court = next(c for c in courts if c["location_id"] == loc["id"] and c["name"] == "Tennis 1")
+    off = datetime.combine(today - timedelta(days=110), time(6))
+    on = off + timedelta(days=14)
+    manager = staff[loc["id"]]["manager"]
+    conn.executemany(
+        """INSERT INTO court_status_changes (court_id, is_active, changed_at, changed_by, reason)
+           VALUES (?, ?, ?, ?, ?)""",
+        [(court["id"], 0, ts(off), manager, "Resurfacing"),
+         (court["id"], 1, ts(on), manager, "Resurfacing finished")],
+    )
+    court["closures"].append((off, on))
+
+
+def court_open_at(court, moment):
+    """True if the court existed and wasn't closed at `moment`."""
+    return moment >= court["opened"] and not any(off <= moment < on for off, on in court["closures"])
 
 
 def insert_staff(conn, locations, password_hash, created):
@@ -582,6 +625,9 @@ def place_bookings(courts, locations, pools, adjustments, staff, walk_in_id,
 
             hour = loc["open_hour"]
             while hour < loc["close_hour"]:
+                if not court_open_at(court, datetime.combine(day, time(hour))):
+                    hour += 1                              # not built yet, or closed
+                    continue
                 chance = curve[hour] * factor
                 if day.weekday() == 4 and hour >= 17:
                     chance *= 1.15                         # Friday nights
@@ -592,6 +638,9 @@ def place_bookings(courts, locations, pools, adjustments, staff, walk_in_id,
                 hours = random.choices(range(1, config.MAX_BOOKING_HOURS + 1),
                                        weights=DURATION_WEIGHTS[court["sport"]])[0]
                 hours = min(hours, loc["close_hour"] - hour)
+                # don't run into a closure that starts partway through
+                while hours > 1 and not court_open_at(court, datetime.combine(day, time(hour + hours - 1))):
+                    hours -= 1
                 start = datetime.combine(day, time(hour))
                 end = start + timedelta(hours=hours)
                 booking = {
@@ -854,8 +903,10 @@ def main():
 
     with conn:   # one transaction: much faster, and all-or-nothing
         locations = insert_locations(conn, business_opened)
-        courts = insert_courts(conn, locations)
+        courts = insert_courts(conn, locations, business_opened)
+        add_new_court(conn, locations, courts, today)
         admin_id, walk_in_id, staff = insert_staff(conn, locations, password_hash, business_opened)
+        add_court_closure(conn, locations, courts, staff, today)
         customers = insert_customers(conn, locations, password_hash, window_start, now, verifications)
         insert_password_resets(customers, window_start, now, verifications)
         insert_payment_methods(conn, customers)
@@ -881,7 +932,8 @@ def main():
             verifications.rows,
         )
 
-    for table in ("locations", "courts", "users", "verification_requests", "payment_methods",
+    for table in ("locations", "courts", "court_status_changes", "users", "verification_requests",
+                  "payment_methods",
                   "pricing_adjustments", "coupons", "bookings", "payments", "cash_refunds",
                   "credit_transactions"):
         count = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
