@@ -148,6 +148,11 @@ def compare_figures(current, previous):
     return result
 
 
+def is_rainy(day):
+    """True for dates in the rainy season (config.RAINY_MONTHS)."""
+    return day.month in config.RAINY_MONTHS
+
+
 def is_peak(weekday, hour):
     """weekday: Monday = 0. Peak hours are set in config.PEAK_HOURS."""
     first, end = config.PEAK_HOURS["weekend" if weekday in config.WEEKEND_DAYS else "weekday"]
@@ -163,6 +168,7 @@ class Capacity:
     closed: int = 0                                         # hours lost to closures
     by_court: Counter = field(default_factory=Counter)      # court_id -> hours
     by_date: Counter = field(default_factory=Counter)       # date -> hours
+    by_court_date: Counter = field(default_factory=Counter)     # (court_id, date) -> hours
     by_weekday_hour: Counter = field(default_factory=Counter)   # (weekday, hour) -> hours
 
     def peak_split(self):
@@ -222,6 +228,7 @@ def capacity(db, period, location_id=None):
                 cap.total += hours
                 cap.by_court[court["id"]] += hours
                 cap.by_date[day] += hours
+                cap.by_court_date[(court["id"], day)] += hours
                 continue
             for hour in range(open_h, close_h):           # check this day hour by hour
                 start = datetime.combine(day, time(hour))
@@ -233,6 +240,7 @@ def capacity(db, period, location_id=None):
                 cap.total += 1
                 cap.by_court[court["id"]] += 1
                 cap.by_date[day] += 1
+                cap.by_court_date[(court["id"], day)] += 1
                 cap.by_weekday_hour[(day.weekday(), hour)] += 1
 
     for (weekday, open_h, close_h), days in whole_days.items():
@@ -252,6 +260,7 @@ class BookedHours:
     attended_by_court: Counter = field(default_factory=Counter)
     occupied_by_date: Counter = field(default_factory=Counter)
     attended_by_date: Counter = field(default_factory=Counter)
+    occupied_by_court_date: Counter = field(default_factory=Counter)
     occupied_by_weekday_hour: Counter = field(default_factory=Counter)
     attended_by_weekday_hour: Counter = field(default_factory=Counter)
 
@@ -277,6 +286,7 @@ def booked_hours(db, period, location_id=None):
         result.attended_by_court[r["court_id"]] += r["attended"]
         result.occupied_by_date[day] += r["occupied"]
         result.attended_by_date[day] += r["attended"]
+        result.occupied_by_court_date[(r["court_id"], day)] += r["occupied"]
 
     # Per weekday × hour: each booking must count in every hour it covers
     # (a 6–8 PM booking in both the 6 PM and the 7 PM cells). SQL groups the

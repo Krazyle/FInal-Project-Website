@@ -59,6 +59,10 @@ class Period:
         """(start, end) as ISO text, for `booking_date BETWEEN ? AND ?`."""
         return self.start.isoformat(), self.end.isoformat()
 
+    def sql_timestamp_params(self):
+        """(first second, last second), for timestamps: `created_at BETWEEN ? AND ?`."""
+        return f"{self.start.isoformat()} 00:00:00", f"{self.end.isoformat()} 23:59:59"
+
 
 def get_period(key, today, start=None, end=None):
     """Build the period for a filter choice. start/end are only used for 'custom'."""

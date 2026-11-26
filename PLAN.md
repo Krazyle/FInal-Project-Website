@@ -115,6 +115,15 @@ A class project: a booking website for a tennis and pickleball business with 10 
 - **Refunded** matches the refund rows to the centavo.
 - **No-show rate** = no-shows ÷ (completed + no-shows).
 
+**Promotions, channels, seasons and locations:**
+- **Coupon uses:** bookings that used the coupon and aren't cancelled, the same rule as coupon limits. **New customers brought in:** customers whose first-ever played booking used the coupon.
+- **Credits are dated by when they were given or spent,** not a play date. **Unspent credit** (what the business owes customers in court time) is whole-business only, since a customer can spend credit at any location.
+- **Channels:** online / counter (own account) / shared walk-in. They add up to total revenue.
+- **Payment mix** (GCash, Maya, card, cash, credits) is money **paid**, not revenue, because refunds aren't split by method. It adds up to the bookings' totals.
+- **Seasons:** rainy months are set in `config.RAINY_MONTHS` (June–October), shared with `seed.py`. They're compared indoor vs outdoor, with the rain effect in percentage points.
+- **Location comparison** (admin only) is built from `common.py`. A test checks every row matches what the other topic files report for that location.
+- **For Day 6:** a year for the whole business, with every section on one page, takes about 4–5 s, because several sections each recalculate capacity. Fixes: a 30-day default view, loading sections separately, or sharing one capacity calculation per page.
+
 **Date filters:** Today, Last 7 days, Last 30 days, Month to date, Quarter to date, Year to date, and a custom range. Each figure shows the change from the previous period of the same length. Charts can be grouped by day, week or month.
 
 **Metrics**

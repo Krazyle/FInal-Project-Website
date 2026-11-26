@@ -103,7 +103,7 @@ WEEKEND_CURVE = {
 }
 # Chance of a 1-, 2- or 3-hour booking.
 DURATION_WEIGHTS = {"tennis": (40, 45, 15), "pickleball": (50, 40, 10)}
-RAINY_MONTHS = range(6, 11)   # June to October
+RAINY_MONTHS = config.RAINY_MONTHS   # June to October, shared with the statistics
 
 # Booking mix
 WALK_IN_RATE = 0.08                 # share of already-started bookings made at the counter

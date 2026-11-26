@@ -59,6 +59,10 @@ PEAK_HOURS = {
     "weekend": (7, 12),        # 7 AM – 12 PM, weekend mornings
 }
 
+# The Philippine rainy season (June–October), for the seasonal statistics.
+# seed.py uses the same months, so the fake data and the statistics agree.
+RAINY_MONTHS = (6, 7, 8, 9, 10)
+
 # Front desk can check customers in from this many minutes before the
 # start until the end of the slot, and undo a check-in until the slot ends.
 CHECK_IN_OPENS_MINUTES_BEFORE = 30
