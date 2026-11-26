@@ -13,8 +13,8 @@ A class project: a booking website for a tennis and pickleball business with 10 
 |---|---|
 | **Visitor** (not logged in) | Browse locations, courts, prices, availability; use the date and time search |
 | **Customer** | Everything a visitor can do, plus: book (once verified), pay, cancel, see their bookings, credits and spending, manage saved payment methods, edit their profile |
-| **Front desk** (one location) | Today's bookings list with customer name and phone; check in and undo check-in; book walk-ins and take cash; cancel any booking at their location, online or counter (reason required, 100% refund) |
-| **Manager** (one location) | Their location's dashboard and bookings; cancel bookings (reason required, 100% refund); local events; location coupons; give credit to any customer; create front desk accounts |
+| **Front desk** (one location) | Today's bookings list with customer name and phone; check in and undo check-in; book walk-ins and take cash; cancel any booking at their location, online or counter (reason required; refund decided by "for the customer" or "business reason") |
+| **Manager** (one location) | Their location's dashboard and bookings; cancel bookings (reason required; can set any refund %); local events; location coupons; give credit to any customer; create front desk accounts |
 | **Admin** (whole business) | The dashboard for all locations; locations, courts and court prices; holidays; coupons for all locations; give credit; create manager and front desk accounts |
 | **Walk-in account** | One shared account that can't log in. Walk-ins without an account are booked under it. |
 
@@ -44,7 +44,18 @@ A class project: a booking website for a tennis and pickleball business with 10 
 - Less than 24 hours before: 50% back as credit.
 - After the start: can't cancel.
 
-**Staff cancellations** (rain, repairs, a court turned off): always 100% back as credit, with a reason required. Front desk and managers can cancel at their own location, and the admin anywhere. Staff can cancel until the booking **ends**, which covers rain mid-game; customers can only cancel before it starts. Turning a court off cancels its upcoming bookings automatically.
+**Staff cancellations:** front desk and managers can cancel at their own location, and the admin anywhere, always with a written reason. Staff must also choose **why** they're cancelling, and every cancellation records it (`bookings.cancel_source`) along with the % refunded (`bookings.refund_percent`):
+
+| Who | Why | Refund | Allowed until |
+|---|---|---|---|
+| Customer (online) | customer | customer rule (100% if 24 h+ before, else 50%) | the start |
+| Any staff | for the customer (they asked) | customer rule, the same as cancelling online | the start |
+| Any staff | business reason (rain, repairs, a mistake) | 100% | the **end** (rain mid-game) |
+| Manager / admin | either | the rule above, **or any 0–100% they choose** | as above |
+
+- **Front desk** can't change the %: the reason they pick decides it.
+- **When a manager or admin overrides the rule,** the credit note records it, e.g. "set by the manager (rule: 50%)".
+- **Turning a court off** cancels its upcoming bookings automatically, as a business cancellation.
 
 **Credits**
 - Never expire.

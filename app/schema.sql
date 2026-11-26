@@ -231,9 +231,15 @@ CREATE TABLE coupon_eligible_users (
 --                a front desk user when it was booked at the counter.
 -- Walk-ins:      booked under the shared walk_in account, with the
 --                person's name/phone saved in walk_in_name/walk_in_phone.
--- Cancellations: cancelled_by = user_id when the customer cancelled
---                (24-hour refund rule); a staff user when staff cancelled
---                (always 100% refund, and a reason is required).
+-- Cancellations: cancelled_by = who clicked cancel. cancel_source = WHY:
+--                  'customer'            the customer cancelled it themselves
+--                  'staff_for_customer'  staff cancelled it because the customer asked
+--                  'business'            staff cancelled it for a business reason
+--                                        (rain, repairs, court turned off, a mistake)
+--                refund_percent = the share of the total that was refunded
+--                (0–100). Managers and admins may set it to any value; the
+--                rules in cancellations.py decide it otherwise. Staff must
+--                always give a cancel_reason.
 -- Check-in:      checked_in_at/by are cleared again if a check-in is undone.
 --
 -- Booking limits (max 3 hrs, max 2 upcoming, no double-booking) are
@@ -265,6 +271,8 @@ CREATE TABLE bookings (
     cancelled_at        TEXT,
     cancelled_by        INTEGER REFERENCES users(id),
     cancel_reason       TEXT,
+    cancel_source       TEXT CHECK (cancel_source IN ('customer', 'staff_for_customer', 'business')),
+    refund_percent      INTEGER CHECK (refund_percent BETWEEN 0 AND 100),
     checked_in_at       TEXT,
     checked_in_by       INTEGER REFERENCES users(id),
 
@@ -273,6 +281,10 @@ CREATE TABLE bookings (
     CHECK (coupon_id IS NOT NULL OR discount_cents = 0),
     CHECK ((status = 'cancelled') = (cancelled_at IS NOT NULL)),
     CHECK ((status = 'cancelled') = (cancelled_by IS NOT NULL)),
+    CHECK ((status = 'cancelled') = (cancel_source IS NOT NULL)),
+    CHECK ((status = 'cancelled') = (refund_percent IS NOT NULL)),
+    -- "cancelled by the customer" exactly when the customer clicked it
+    CHECK (cancel_source IS NULL OR (cancel_source = 'customer') = (cancelled_by = user_id)),
     CHECK (cancelled_by IS NULL OR cancelled_by = user_id OR cancel_reason IS NOT NULL),
     CHECK ((checked_in_at IS NULL) = (checked_in_by IS NULL))
 );

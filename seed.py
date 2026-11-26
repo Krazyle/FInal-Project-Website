@@ -47,6 +47,7 @@ from datetime import date, datetime, time, timedelta
 from werkzeug.security import generate_password_hash
 
 from app import config, pricing, timeutil
+from app.cancellations import SOURCE_NOTE
 from app.db import connect, init_db
 from app.timeutil import format_ts as ts
 
@@ -110,6 +111,8 @@ WALK_IN_WITH_ACCOUNT_RATE = 0.25    # of those, share booked under the person's 
 CUSTOMER_CANCEL_RATE = {"past": 0.08, "upcoming": 0.05}
 STAFF_CANCEL_RATE = 0.01            # rain / maintenance cancellations by managers
 WALK_IN_MISTAKE_RATE = 0.01         # shared walk-in bookings cancelled as a mistake
+VIA_FRONT_DESK_RATE = 0.15          # customer cancellations done by the front desk for them
+MANAGER_GOODWILL_RATE = 0.2         # of those, a manager instead, refunding 100% anyway
 NO_SHOW_RATE = 0.045
 
 # How a holiday changes demand (not price). Family holidays are quiet.
@@ -599,6 +602,7 @@ def place_bookings(courts, locations, pools, adjustments, staff, walk_in_id,
                     "coupon_id": None, "discount_cents": 0,
                     "walk_in_name": None, "walk_in_phone": None,
                     "cancelled_at": None, "cancelled_by": None, "cancel_reason": None,
+                    "cancel_source": None, "refund_override": None,
                     "checked_in_at": None, "checked_in_by": None, "is_counter": False,
                 }
 
@@ -618,7 +622,7 @@ def place_bookings(courts, locations, pools, adjustments, staff, walk_in_id,
                                    status="confirmed")
                     if not member and random.random() < WALK_IN_MISTAKE_RATE:
                         booking.update(status="cancelled", cancelled_by=desk,
-                                       cancel_reason="Entered by mistake",
+                                       cancel_reason="Entered by mistake", cancel_source="business",
                                        cancelled_at=min(created + timedelta(minutes=random.randint(1, 10)), now))
                     else:
                         booking["checked_in_at"] = max(created, start - timedelta(minutes=random.randint(0, 10)))
@@ -642,10 +646,22 @@ def place_bookings(courts, locations, pools, adjustments, staff, walk_in_id,
                         when = random_time_between(created, min(start - timedelta(minutes=30), now))
                         booking.update(status="cancelled", cancelled_at=max(when, created),
                                        cancelled_by=staff[loc["id"]]["manager"],
-                                       cancel_reason=staff_cancel_reason(court, day))
+                                       cancel_reason=staff_cancel_reason(court, day),
+                                       cancel_source="business")
                     elif r < STAFF_CANCEL_RATE + cancel_rate:
-                        booking.update(status="cancelled", cancelled_by=customer["id"],
+                        booking.update(status="cancelled",
                                        cancelled_at=customer_cancel_time(created, start, now))
+                        if random.random() >= VIA_FRONT_DESK_RATE:
+                            booking.update(cancelled_by=customer["id"], cancel_source="customer")
+                        elif random.random() >= MANAGER_GOODWILL_RATE:
+                            booking.update(cancelled_by=random.choice(front_desk),
+                                           cancel_source="staff_for_customer",
+                                           cancel_reason="Customer called to cancel")
+                        else:   # a manager waives the late-cancellation cut
+                            booking.update(cancelled_by=staff[loc["id"]]["manager"],
+                                           cancel_source="staff_for_customer",
+                                           cancel_reason="Goodwill: family emergency",
+                                           refund_override=100)
                     elif end <= now:
                         booking["status"] = "no_show" if random.random() < NO_SHOW_RATE else "completed"
 
@@ -757,18 +773,23 @@ def settle_money(bookings, customers, coupons, admin_id, staff, walk_in_id, wind
             if b["coupon_id"]:   # a cancelled booking gives the coupon use back
                 uses[b["coupon_id"]] -= 1
                 uses_by_customer[b["coupon_id"], user] -= 1
-            if user == walk_in_id:
-                # shared walk-in entered by mistake: the cash is handed back
-                cash_refunds.append((b["id"], b["total_cents"], b["cancelled_by"], ts(when)))
-                continue
-            by_staff = b["cancelled_by"] != user
-            percent = pricing.refund_percent(b["start"], when, by_staff=by_staff)
+            # Same refund rules as app/cancellations.py
+            rule = 100 if b["cancel_source"] == "business" else pricing.refund_percent(b["start"], when)
+            percent = rule if b["refund_override"] is None else b["refund_override"]
+            b["refund_percent"] = percent
             refund = pricing.refund_cents(b["total_cents"], percent)
-            if refund:
-                balance[user] += refund
-                note = f"{percent}% refund" + (" (cancelled by staff)" if by_staff else "")
-                credits.append((user, refund, "cancellation_refund", b["id"], b["location_id"],
-                                note, b["cancelled_by"], ts(when)))
+            if not refund:
+                continue
+            if user == walk_in_id:
+                # shared walk-in account: the cash is handed back, no credit
+                cash_refunds.append((b["id"], refund, b["cancelled_by"], ts(when)))
+                continue
+            balance[user] += refund
+            note = f"{percent}% refund{SOURCE_NOTE[b['cancel_source']]}"
+            if percent != rule:
+                note += f", set by the manager (rule: {rule}%)"
+            credits.append((user, refund, "cancellation_refund", b["id"], b["location_id"],
+                            note, b["cancelled_by"], ts(when)))
 
         else:  # staff_credit
             balance[user] += item["amount"]
@@ -783,13 +804,14 @@ def insert_bookings(conn, bookings, payments, credits, cash_refunds):
         """INSERT INTO bookings (id, user_id, court_id, booking_date, start_hour, end_hour, status,
                hourly_rate_cents, multiplier, subtotal_cents, coupon_id, discount_cents, total_cents,
                walk_in_name, walk_in_phone, created_at, created_by, cancelled_at, cancelled_by,
-               cancel_reason, checked_in_at, checked_in_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               cancel_reason, cancel_source, refund_percent, checked_in_at, checked_in_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         [(b["id"], b["user_id"], b["court_id"], b["booking_date"], b["start_hour"], b["end_hour"],
           b["status"], b["hourly_rate_cents"], b["multiplier"], b["subtotal_cents"], b["coupon_id"],
           b["discount_cents"], b["total_cents"], b["walk_in_name"], b["walk_in_phone"],
           ts(b["created_at"]), b["created_by"], ts(b["cancelled_at"]), b["cancelled_by"],
-          b["cancel_reason"], ts(b["checked_in_at"]), b["checked_in_by"]) for b in bookings],
+          b["cancel_reason"], b["cancel_source"], b.get("refund_percent"),
+          ts(b["checked_in_at"]), b["checked_in_by"]) for b in bookings],
     )
     conn.executemany(
         """INSERT INTO payments (booking_id, payment_method_id, received_by, amount_cents,

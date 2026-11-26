@@ -114,12 +114,13 @@ def add_booking(db, user_id, court_id, day, start, end, status="confirmed", coup
     Price is always ₱500. created_by defaults to the customer (an online
     booking); pass a staff id for a counter booking. Returns the id.
     """
-    cancelled = (TS, user_id) if status == "cancelled" else (None, None)
+    # A cancelled test booking counts as cancelled by the customer, 100% refunded.
+    cancelled = (TS, user_id, "customer", 100) if status == "cancelled" else (None,) * 4
     cur = db.execute(
         """INSERT INTO bookings (user_id, court_id, booking_date, start_hour, end_hour, status,
                hourly_rate_cents, subtotal_cents, coupon_id, total_cents, created_at, created_by,
-               cancelled_at, cancelled_by)
-           VALUES (?, ?, ?, ?, ?, ?, 50000, 50000, ?, 50000, ?, ?, ?, ?)""",
+               cancelled_at, cancelled_by, cancel_source, refund_percent)
+           VALUES (?, ?, ?, ?, ?, ?, 50000, 50000, ?, 50000, ?, ?, ?, ?, ?, ?)""",
         (user_id, court_id, day, start, end, status, coupon_id, TS, created_by or user_id,
          *cancelled),
     )
