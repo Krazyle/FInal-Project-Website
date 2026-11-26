@@ -134,12 +134,31 @@ Day 3 runs one step at a time. Each step is reviewed before the next one starts.
 | ✅ 1 | Database tables, config, pricing logic, fake data | Backend |
 | ✅ 2 | Seed updated to the final schema, Manila time, Git and GitHub, shared layout, accounts (sign up, login, verification, forgot password), role checks, **live on PythonAnywhere** | Backend + basic pages |
 | 3 | **Booking logic** (`app/booking.py` and related), one step at a time:<br>1. availability, price quotes, search across locations, booking rule checks<br>2. creating a booking: coupon checks, then credits, then payment, without double-booking<br>3. cancellations and refunds (customer 24-hour rule, staff 100%, cash refunds for shared walk-ins)<br>4. front desk: check-in and undo, automatic no-shows, walk-ins and cash<br>5. staff credits, turning a court off (cancels its bookings with 100% refunds) | Backend |
-| 4 | **Analytics and management logic:** every dashboard query (revenue as defined in section 3, utilization, customers, coupons, credits, channels, seasons, location comparison), date-range filters, CSV export; creating staff accounts, holidays and events, coupons, court prices | Backend |
+| 4 | **Analytics and management logic**, one step at a time:<br>1. date ranges, revenue, headline figures with period comparison<br>2. utilization and the peak-hours heatmap<br>3. customers, cancellations and no-shows<br>4. coupons, credits, channels, seasons, location comparison<br>5. CSV export<br>6. management: staff accounts, holidays and events, coupons, courts and prices, profile changes | Backend |
 | 5 | **Customer pages:** location page, availability grid, search, checkout, my bookings, profile, payment methods, credits | Frontend |
 | 6 | **Staff pages:** front desk, manager, admin, and the Chart.js dashboards | Frontend |
 | 7 | Pick the design, photos, phone testing, final upload, README for graders | Frontend + release |
 
 There's no spare day left, so the due date (about Tue 1 Dec) needs confirming.
+
+### Analytics code layout (`app/analytics/`)
+
+The dashboard queries are split into one file per topic, inside a package:
+
+| Layer | Files | May import |
+|---|---|---|
+| top | `export.py` (CSV) | any analytics file below |
+| topics | `revenue`, `utilization`, `customers`, `losses`, `promotions`, `channels`, `trends`, `locations` | only `common` and `periods`; **never each other** |
+| shared | `common.py`: the revenue rule (once), the location filter | only `periods` |
+| base | `periods.py`: date ranges | nothing from the app |
+
+**Rules:**
+- Dependencies only point **down**. If two topic files need the same thing, it moves down into `common.py`. This makes circular imports impossible.
+- Files import each other directly (`from .common import ...`), never through the package's `__init__.py`.
+- Two tests enforce this automatically: one checks the import rules, and one imports every file on its own.
+- Reconciliation tests check that the files agree, e.g. revenue = payments + credits used − refunds, and the sum of all locations = the business total.
+
+Management logic goes next to what it manages: coupons → `coupons.py`, courts and prices → `courts.py`, staff accounts and profile changes → `users.py`, holidays and events → `events.py`.
 
 ## 6. Walk-in decisions (settled)
 

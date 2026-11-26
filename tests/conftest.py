@@ -108,21 +108,24 @@ def count(db, table):
 
 
 def add_booking(db, user_id, court_id, day, start, end, status="confirmed", coupon_id=None,
-                created_by=None):
+                created_by=None, total=50000, discount=0, refund_percent=100):
     """
     Insert a booking directly (bypassing the rules) to set up a test.
-    Price is always ₱500. created_by defaults to the customer (an online
-    booking); pass a staff id for a counter booking. Returns the id.
+    Total is ₱500 unless given. created_by defaults to the customer (an
+    online booking); pass a staff id for a counter booking. A cancelled test
+    booking counts as cancelled by the customer, with refund_percent refunded.
+    Returns the id.
     """
-    # A cancelled test booking counts as cancelled by the customer, 100% refunded.
-    cancelled = (TS, user_id, "customer", 100) if status == "cancelled" else (None,) * 4
+    cancelled = ((TS, user_id, "customer", refund_percent) if status == "cancelled"
+                 else (None,) * 4)
     cur = db.execute(
         """INSERT INTO bookings (user_id, court_id, booking_date, start_hour, end_hour, status,
-               hourly_rate_cents, subtotal_cents, coupon_id, total_cents, created_at, created_by,
-               cancelled_at, cancelled_by, cancel_source, refund_percent)
-           VALUES (?, ?, ?, ?, ?, ?, 50000, 50000, ?, 50000, ?, ?, ?, ?, ?, ?)""",
-        (user_id, court_id, day, start, end, status, coupon_id, TS, created_by or user_id,
-         *cancelled),
+               hourly_rate_cents, subtotal_cents, coupon_id, discount_cents, total_cents,
+               created_at, created_by, cancelled_at, cancelled_by, cancel_source, refund_percent)
+           VALUES (?, ?, ?, ?, ?, ?, 50000, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        # A discount needs a coupon (schema.sql enforces it): pass coupon_id with it.
+        (user_id, court_id, day, start, end, status, total + discount, coupon_id, discount,
+         total, TS, created_by or user_id, *cancelled),
     )
     db.commit()
     return cur.lastrowid
