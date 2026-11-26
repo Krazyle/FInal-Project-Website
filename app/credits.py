@@ -1,12 +1,16 @@
 """
-Customer credits: balance, history, and recording changes.
+Customer credits: balance, history, recording changes, and staff credits.
 
 Credits are a ledger (see credit_transactions in schema.sql): rows are
 only ever added, never edited, and the balance is the SUM of a customer's
-rows. These helpers don't commit; the calling code does, inside its own
-transaction.
+rows. balance/history/record don't commit; the calling code does, inside
+its own transaction. give_staff_credit runs its own transaction.
 """
+from .db import write_transaction
+from .errors import CreditError
 from .timeutil import format_ts
+
+CAN_GIVE_CREDIT = ("manager", "admin")
 
 
 def balance(db, user_id):
@@ -33,6 +37,43 @@ def history(db, user_id):
         """,
         (user_id,),
     ).fetchall()
+
+
+def give_staff_credit(db, actor, customer_id, amount_cents, note, now, location_id=None):
+    """
+    A manager or admin adds credit to a customer's balance (goodwill,
+    compensation...). There's no maximum, but every credit records who gave
+    it, where and why, so it can be reviewed on the dashboards.
+
+    Where: a manager's credit is always recorded at their own location. An
+    admin may name a location, or leave it empty for the whole business.
+    Returns the new ledger row's id.
+    """
+    if actor["role"] not in CAN_GIVE_CREDIT:
+        raise CreditError("Only managers and admins can give credit.")
+    note = (note or "").strip()
+    if not note:
+        raise CreditError("Please say why you're giving this credit.")
+    if isinstance(amount_cents, bool) or not isinstance(amount_cents, int) or amount_cents <= 0:
+        raise CreditError("The credit must be a positive amount.")
+    if actor["role"] == "manager":
+        location_id = actor["location_id"]
+
+    with write_transaction(db):
+        customer = db.execute("SELECT role, is_active FROM users WHERE id = ?",
+                              (customer_id,)).fetchone()
+        if customer is None or customer["role"] != "customer" or not customer["is_active"]:
+            raise CreditError("Credit can only be given to a customer account.")
+        if location_id is not None and db.execute(
+                "SELECT 1 FROM locations WHERE id = ?", (location_id,)).fetchone() is None:
+            raise CreditError("That location doesn't exist.")
+        cur = db.execute(
+            """INSERT INTO credit_transactions (user_id, amount_cents, reason, location_id, note,
+                   created_by, created_at)
+               VALUES (?, ?, 'staff_credit', ?, ?, ?, ?)""",
+            (customer_id, amount_cents, location_id, note, actor["id"], format_ts(now)),
+        )
+    return cur.lastrowid
 
 
 def record(db, user_id, amount_cents, reason, now, booking_id=None, location_id=None,

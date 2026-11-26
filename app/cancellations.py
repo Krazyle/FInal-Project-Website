@@ -123,36 +123,45 @@ def cancel_booking(db, booking_id, actor, now, reason=None, source=None, refund_
     Cancel a booking and refund it, all in one transaction.
     Returns the refund details (same as refund_preview).
     """
-    reason = (reason or "").strip() or None
     with write_transaction(db):
         # The checks run inside the lock, so the booking can't change between
         # checking it and cancelling it.
-        refund = refund_preview(db, booking_id, actor, now, source, refund_percent)
-        if refund["by_staff"] and not reason:
-            raise BookingError("Please give a reason for cancelling.")
-        row = get_booking(db, booking_id)
+        return cancel_within_transaction(db, booking_id, actor, now, reason, source, refund_percent)
 
+
+def cancel_within_transaction(db, booking_id, actor, now, reason, source=None, refund_percent=None):
+    """
+    The work of cancel_booking, for code that is ALREADY inside a
+    write_transaction and cancels several bookings at once (e.g. turning
+    a court off in courts.py), so they all succeed or fail together.
+    """
+    reason = (reason or "").strip() or None
+    refund = refund_preview(db, booking_id, actor, now, source, refund_percent)
+    if refund["by_staff"] and not reason:
+        raise BookingError("Please give a reason for cancelling.")
+    row = get_booking(db, booking_id)
+
+    db.execute(
+        """UPDATE bookings
+           SET status = 'cancelled', cancelled_at = ?, cancelled_by = ?, cancel_reason = ?,
+               cancel_source = ?, refund_percent = ?
+           WHERE id = ?""",
+        (format_ts(now), actor["id"], reason, refund["source"], refund["percent"], booking_id),
+    )
+
+    if refund["refund_cents"] == 0:
+        return refund                     # nothing to give back (0% or a free booking)
+    if refund["refund_type"] == "cash":
         db.execute(
-            """UPDATE bookings
-               SET status = 'cancelled', cancelled_at = ?, cancelled_by = ?, cancel_reason = ?,
-                   cancel_source = ?, refund_percent = ?
-               WHERE id = ?""",
-            (format_ts(now), actor["id"], reason, refund["source"], refund["percent"], booking_id),
+            """INSERT INTO cash_refunds (booking_id, amount_cents, refunded_by, refunded_at)
+               VALUES (?, ?, ?, ?)""",
+            (booking_id, refund["refund_cents"], actor["id"], format_ts(now)),
         )
-
-        if refund["refund_cents"] == 0:
-            return refund                     # nothing to give back (0% or a free booking)
-        if refund["refund_type"] == "cash":
-            db.execute(
-                """INSERT INTO cash_refunds (booking_id, amount_cents, refunded_by, refunded_at)
-                   VALUES (?, ?, ?, ?)""",
-                (booking_id, refund["refund_cents"], actor["id"], format_ts(now)),
-            )
-        else:
-            note = f"{refund['percent']}% refund{SOURCE_NOTE[refund['source']]}"
-            if refund["overridden"]:
-                note += f", set by the {actor['role']} (rule: {refund['rule_percent']}%)"
-            credits.record(db, row["user_id"], refund["refund_cents"], "cancellation_refund", now,
-                           booking_id=booking_id, location_id=row["location_id"], note=note,
-                           created_by=actor["id"])
+    else:
+        note = f"{refund['percent']}% refund{SOURCE_NOTE[refund['source']]}"
+        if refund["overridden"]:
+            note += f", set by the {actor['role']} (rule: {refund['rule_percent']}%)"
+        credits.record(db, row["user_id"], refund["refund_cents"], "cancellation_refund", now,
+                       booking_id=booking_id, location_id=row["location_id"], note=note,
+                       created_by=actor["id"])
     return refund
