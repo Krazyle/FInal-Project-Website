@@ -110,9 +110,29 @@ def test_a_turned_off_court_cannot_be_booked_until_turned_on(db):
     booking.check_booking_allowed(db, user(db, ANA), 1, date(2026, 11, 27), 18, 1, NOW)
 
 
-def test_turning_off_needs_the_admin_and_a_reason(db):
-    with pytest.raises(CourtError, match="Only the admin"):
-        courts.turn_off_court(db, user(db, MGR_ALPHA), 1, "Repairs", NOW)
+def test_manager_turns_their_own_courts_off_and_on(db):
+    later_today = add_booking(db, ANA, 1, THU, 14, 15)
+    result = courts.turn_off_court(db, user(db, MGR_ALPHA), 1, "Flooded", NOW)
+    assert result["cancelled"] == 1
+    assert status_of(db, later_today)[:3] == ("cancelled", "business", 100)
+    courts.turn_on_court(db, user(db, MGR_ALPHA), 1)
+
+
+def test_manager_cannot_touch_another_locations_courts(db):
+    with pytest.raises(CourtError, match="your own location"):
+        courts.turn_off_court(db, user(db, MGR_ALPHA), 4, "x", NOW)          # Bravo's court
+    courts.turn_off_court(db, user(db, ADMIN), 4, "Repairs", NOW)          # the admin can
+    with pytest.raises(CourtError, match="your own location"):
+        courts.turn_on_court(db, user(db, MGR_ALPHA), 4)
+
+
+@pytest.mark.parametrize("actor", [DESK, ANA])
+def test_front_desk_and_customers_cannot_turn_courts_off(db, actor):
+    with pytest.raises(CourtError, match="Only managers and admins"):
+        courts.turn_off_court(db, user(db, actor), 1, "x", NOW)
+
+
+def test_turning_off_needs_a_reason_and_a_change(db):
     with pytest.raises(CourtError, match="give a reason"):
         courts.turn_off_court(db, user(db, ADMIN), 1, " ", NOW)
     with pytest.raises(CourtError, match="already off"):

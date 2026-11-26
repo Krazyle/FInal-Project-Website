@@ -14,7 +14,7 @@ A class project: a booking website for a tennis and pickleball business with 10 
 | **Visitor** (not logged in) | Browse locations, courts, prices, availability; use the date and time search |
 | **Customer** | Everything a visitor can do, plus: book (once verified), pay, cancel, see their bookings, credits and spending, manage saved payment methods, edit their profile |
 | **Front desk** (one location) | Today's bookings list with customer name and phone; check in and undo check-in; book walk-ins and take cash; cancel any booking at their location, online or counter (reason required; refund decided by "for the customer" or "business reason") |
-| **Manager** (one location) | Their location's dashboard and bookings; cancel bookings (reason required; can set any refund %); local events; location coupons; give credit to any customer; create front desk accounts |
+| **Manager** (one location) | Their location's dashboard and bookings; cancel bookings (reason required; can set any refund %); local events; location coupons; give credit to any customer; turn their own location's courts off and on; create front desk accounts |
 | **Admin** (whole business) | The dashboard for all locations; locations, courts and court prices; holidays; coupons for all locations; give credit; create manager and front desk accounts |
 | **Walk-in account** | One shared account that can't log in. Walk-ins without an account are booked under it. |
 
@@ -55,7 +55,7 @@ A class project: a booking website for a tennis and pickleball business with 10 
 
 - **Front desk** can't change the %: the reason they pick decides it.
 - **When a manager or admin overrides the rule,** the credit note records it, e.g. "set by the manager (rule: 50%)".
-- **Turning a court off** cancels its upcoming bookings automatically, as a business cancellation.
+- **Turning a court off** (managers at their own location, or the admin) cancels every booking on it that hasn't started yet, as a business cancellation with a 100% refund. Games in progress are left to finish. Court prices stay admin-only.
 
 **Credits**
 - Never expire.

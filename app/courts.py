@@ -11,19 +11,27 @@ Turning a court off (repairs, resurfacing, a storm-damaged net...):
 All of this happens in one transaction: either the court is off and every
 upcoming booking is cancelled and refunded, or nothing changes at all.
 
-Only the admin manages courts (see PLAN.md, section 1).
+Who: managers for courts at their own location (they're the first to know
+about a broken net or a flooded court), and the admin for any court.
 """
 from .cancellations import cancel_within_transaction
 from .db import write_transaction
 from .errors import CourtError
 from .timeutil import format_ts
 
-CAN_MANAGE_COURTS = ("admin",)
+CAN_TURN_COURTS_ON_OFF = ("manager", "admin")
 
 
-def _check_can_manage(actor):
-    if actor["role"] not in CAN_MANAGE_COURTS:
-        raise CourtError("Only the admin can turn courts on or off.")
+def _load_court_for(db, actor, court_id):
+    """The court row, if `actor` may turn it on or off; raises CourtError otherwise."""
+    if actor["role"] not in CAN_TURN_COURTS_ON_OFF:
+        raise CourtError("Only managers and admins can turn courts on or off.")
+    court = db.execute("SELECT * FROM courts WHERE id = ?", (court_id,)).fetchone()
+    if court is None:
+        raise CourtError("That court wasn't found.")
+    if actor["role"] == "manager" and court["location_id"] != actor["location_id"]:
+        raise CourtError("You can only turn courts on or off at your own location.")
+    return court
 
 
 def upcoming_bookings(db, court_id, now):
@@ -44,18 +52,14 @@ def turn_off_court(db, actor, court_id, reason, now):
     """
     Turn a court off and cancel its upcoming bookings (100% refunds).
     Returns {"cancelled": number of bookings, "refunded_cents": total refunded}.
-    The page should show upcoming_bookings() first, so the admin sees who
-    will be affected before confirming.
+    The page should show upcoming_bookings() first, so staff see who will
+    be affected before confirming.
     """
-    _check_can_manage(actor)
     reason = (reason or "").strip()
-    if not reason:
-        raise CourtError("Please give a reason for turning the court off.")
-
     with write_transaction(db):
-        court = db.execute("SELECT * FROM courts WHERE id = ?", (court_id,)).fetchone()
-        if court is None:
-            raise CourtError("That court wasn't found.")
+        court = _load_court_for(db, actor, court_id)
+        if not reason:
+            raise CourtError("Please give a reason for turning the court off.")
         if not court["is_active"]:
             raise CourtError("That court is already off.")
 
@@ -71,11 +75,8 @@ def turn_off_court(db, actor, court_id, reason, now):
 
 def turn_on_court(db, actor, court_id):
     """Make a court bookable again. Cancelled bookings stay cancelled."""
-    _check_can_manage(actor)
     with write_transaction(db):
-        court = db.execute("SELECT is_active FROM courts WHERE id = ?", (court_id,)).fetchone()
-        if court is None:
-            raise CourtError("That court wasn't found.")
+        court = _load_court_for(db, actor, court_id)
         if court["is_active"]:
             raise CourtError("That court is already on.")
         db.execute("UPDATE courts SET is_active = 1 WHERE id = ?", (court_id,))
