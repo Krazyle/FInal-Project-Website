@@ -23,7 +23,8 @@ Test data
     Alpha only:    "Alpha Promo"   ×0.80   (location-specific wins at Alpha)
   Users
     1 admin, 2 Ana (verified), 3 Ben (verified),
-    4 Cara (NOT verified), 5 the shared walk-in account, 6 front desk at Alpha
+    4 Cara (NOT verified), 5 the shared walk-in account, 6 front desk at Alpha,
+    7 manager at Alpha, 8 manager at Bravo
   Payment methods
     Ana has GCash •••• 4567 (id 1, default). Ben has none.
 """
@@ -62,7 +63,9 @@ def db(db_path):
             (2, 'ana@t.example',   'x', 'Ana',   'customer',   NULL, '{TS}', '{TS}'),
             (3, 'ben@t.example',   'x', 'Ben',   'customer',   NULL, '{TS}', '{TS}'),
             (4, 'cara@t.example',  'x', 'Cara',  'customer',   NULL, NULL,   '{TS}'),
-            (6, 'desk@t.example',  'x', 'Desk',  'front_desk', 1,    '{TS}', '{TS}');
+            (6, 'desk@t.example',  'x', 'Desk',  'front_desk', 1,    '{TS}', '{TS}'),
+            (7, 'mgr.a@t.example', 'x', 'Mia',   'manager',    1,    '{TS}', '{TS}'),
+            (8, 'mgr.b@t.example', 'x', 'Max',   'manager',    2,    '{TS}', '{TS}');
         INSERT INTO users (id, email, full_name, role, created_at) VALUES
             (5, 'walkin@t.example', 'Walk-in customer', 'walk_in', '{TS}');
         INSERT INTO pricing_adjustments (name, location_id, start_date, end_date,
@@ -104,17 +107,24 @@ def count(db, table):
     return db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
 
 
-def add_booking(db, user_id, court_id, day, start, end, status="confirmed", coupon_id=None):
-    """Insert a booking directly (bypassing the rules) to set up a test."""
+def add_booking(db, user_id, court_id, day, start, end, status="confirmed", coupon_id=None,
+                created_by=None):
+    """
+    Insert a booking directly (bypassing the rules) to set up a test.
+    Price is always ₱500. created_by defaults to the customer (an online
+    booking); pass a staff id for a counter booking. Returns the id.
+    """
     cancelled = (TS, user_id) if status == "cancelled" else (None, None)
-    db.execute(
+    cur = db.execute(
         """INSERT INTO bookings (user_id, court_id, booking_date, start_hour, end_hour, status,
                hourly_rate_cents, subtotal_cents, coupon_id, total_cents, created_at, created_by,
                cancelled_at, cancelled_by)
            VALUES (?, ?, ?, ?, ?, ?, 50000, 50000, ?, 50000, ?, ?, ?, ?)""",
-        (user_id, court_id, day, start, end, status, coupon_id, TS, user_id, *cancelled),
+        (user_id, court_id, day, start, end, status, coupon_id, TS, created_by or user_id,
+         *cancelled),
     )
     db.commit()
+    return cur.lastrowid
 
 
 def user(db, user_id):

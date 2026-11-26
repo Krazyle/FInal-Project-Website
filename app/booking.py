@@ -10,7 +10,7 @@ itself. Pages pass timeutil.now(); tests pass a fixed time, so a test
 gives the same answer whenever it runs.
 
 Sections: availability and prices (step 1), rule checks (step 1),
-creating a booking (step 2). Cancelling and check-in come in later steps.
+creating a booking (step 2). Cancelling is in cancellations.py.
 """
 from datetime import datetime, time, timedelta
 
@@ -47,6 +47,32 @@ def get_court(db, court_id):
         """,
         (court_id,),
     ).fetchone()
+
+
+def get_booking(db, booking_id):
+    """One booking with its court, location and the owner's role, or None."""
+    return db.execute(
+        """
+        SELECT b.*, c.location_id, c.name AS court_name, c.sport,
+               l.name AS location_name, owner.role AS owner_role, owner.full_name AS owner_name
+        FROM bookings b
+        JOIN courts c     ON c.id = b.court_id
+        JOIN locations l  ON l.id = c.location_id
+        JOIN users owner  ON owner.id = b.user_id
+        WHERE b.id = ?
+        """,
+        (booking_id,),
+    ).fetchone()
+
+
+def booking_start(row):
+    return datetime.combine(datetime.strptime(row["booking_date"], "%Y-%m-%d").date(),
+                            time(row["start_hour"]))
+
+
+def booking_end(row):
+    # end_hour can be 24 (midnight), which time() doesn't accept, so add hours instead.
+    return booking_start(row) + timedelta(hours=row["end_hour"] - row["start_hour"])
 
 
 def court_is_free(db, court_id, day, start_hour, end_hour):
