@@ -63,6 +63,15 @@ Then press **Reload** on the Web tab.
 
 **The free web app stops after 1 month** unless you click **"Run until 1 month from today"** on the Web tab. Nothing is deleted if it stops.
 
+## Known limitation: speed on the free host
+
+The live demo runs on PythonAnywhere's free plan, which has a single worker that serves one request at a time.
+
+- **Year-long whole-business views are slow:** the admin dashboard takes about 4.6 s, and the raw bookings export about 3.1 s. Other visitors wait while it runs.
+- **Normal views are fast:** dashboards open on the last 30 days (about 0.6 s), and one location's dashboard is always under 1 s.
+
+A production deployment would use several workers, plus cached or precomputed daily summaries, because the booking history grows every year.
+
 ## Demo accounts
 
 All demo accounts use the password in `DEMO_PASSWORD` at the top of `seed.py`.

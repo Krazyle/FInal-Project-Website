@@ -122,7 +122,7 @@ A class project: a booking website for a tennis and pickleball business with 10 
 - **Payment mix** (GCash, Maya, card, cash, credits) is money **paid**, not revenue, because refunds aren't split by method. It adds up to the bookings' totals.
 - **Seasons:** rainy months are set in `config.RAINY_MONTHS` (June–October), shared with `seed.py`. They're compared indoor vs outdoor, with the rain effect in percentage points.
 - **Location comparison** (admin only) is built from `common.py`. A test checks every row matches what the other topic files report for that location.
-- **For Day 6:** a year for the whole business, with every section on one page, takes about 4–5 s, because several sections each recalculate capacity. Fixes: a 30-day default view, loading sections separately, or sharing one capacity calculation per page.
+- **Long ranges (decided):** see "Speed on the free host" below.
 
 **CSV export** (`analytics/export.py`):
 - **Two kinds:** one CSV per dashboard section, plus raw bookings (one row per booking). Managers export their own location only; the location comparison is admin-only.
@@ -130,7 +130,23 @@ A class project: a booking website for a tennis and pickleball business with 10 
 - **Customers by ID only:** no names, emails or phone numbers. Staff names appear in the staff credits export.
 - **Excel safety:** a BOM marker so "ñ" shows correctly, and text starting with `= + - @` gets a leading `'` so Excel can't run it as a formula.
 - **Streamed row by row:** a year of raw bookings (86k rows, 13 MB) uses 0.3 MB of memory. Its revenue and refunded columns sum exactly to the dashboard totals.
-- **For Day 6:** that year-long export takes about 6.5 s, during which the single live worker serves no one else. Options: accept it, limit raw exports to about 3 months at a time, or speed up the writer.
+- **Long ranges (decided):** see "Speed on the free host" below.
+
+**Speed on the free host (decided 26 Nov):** the free plan runs one worker, which serves one request at a time.
+
+| Whole business | 30 days | 1 year |
+|---|---|---|
+| Every dashboard section | 0.6 s | 4.6 s |
+| Raw bookings export | 0.3 s | 3.1 s |
+
+One location is always under 1 s.
+
+- **Decision:** keep the year-long views and exports, since this is a low-traffic demo.
+- **Day 6 must:**
+  1. open dashboards on **Last 30 days** by default;
+  2. show a **loading popup** for long ranges, so nobody refreshes and queues more requests. For downloads, the file is fetched with JavaScript, so the page knows when it has finished;
+  3. note the limitation in the README.
+- **In a real deployment:** several workers, plus cached or precomputed summaries, since the data keeps growing every year.
 
 **Date filters:** Today, Last 7 days, Last 30 days, Month to date, Quarter to date, Year to date, and a custom range. Each figure shows the change from the previous period of the same length. Charts can be grouped by day, week or month.
 
