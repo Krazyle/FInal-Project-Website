@@ -367,8 +367,23 @@ def price_breakdown(db, user, court, day, hours, now, coupon_code=None):
 
 # --- Creating a booking (online, by the customer) --------------------------------
 
+def check_expected_total(breakdown, expected_total_cents):
+    """
+    The checkout page shows a price, then the customer presses "Book". If a
+    court rate, holiday/event or coupon was changed in between, the real
+    total differs from what they saw. Never charge an amount the person
+    wasn't shown: refuse, and tell them the new price to confirm again.
+    expected_total_cents None means the caller didn't show a price (tests,
+    scripts), so there's nothing to compare.
+    """
+    if expected_total_cents is not None and breakdown["total_cents"] != expected_total_cents:
+        raise BookingError(f"The price changed while you were booking: it's now "
+                           f"{peso(breakdown['total_cents'])} instead of {peso(expected_total_cents)}. "
+                           f"Please check it and confirm again.")
+
+
 def create_booking(db, user, court_id, day, start_hour, hours, now,
-                   coupon_code=None, payment_method_id=None):
+                   coupon_code=None, payment_method_id=None, expected_total_cents=None):
     """
     Book a court for a customer, paying with credits first and then a
     saved payment method. Returns (booking_id, breakdown).
@@ -381,11 +396,14 @@ def create_booking(db, user, court_id, day, start_hour, hours, now,
     If any step fails, nothing is saved and BookingError explains why.
 
     payment_method_id: which saved method to charge; the default if None.
+    expected_total_cents: the total the checkout page showed (see
+    check_expected_total); the booking is refused if the price changed.
     Counter bookings (walk-ins, cash) are in frontdesk.py.
     """
     with write_transaction(db):
         court = check_booking_allowed(db, user, court_id, day, start_hour, hours, now)
         breakdown = price_breakdown(db, user, court, day, hours, now, coupon_code)
+        check_expected_total(breakdown, expected_total_cents)
 
         method = None
         if breakdown["charge_cents"] > 0:

@@ -23,8 +23,8 @@ close_finished_bookings().
 from datetime import datetime, time, timedelta
 
 from . import config
-from .booking import (booking_end, booking_start, check_booking_allowed, get_booking,
-                      price_breakdown, save_booking)
+from .booking import (booking_end, booking_start, check_booking_allowed, check_expected_total,
+                      get_booking, price_breakdown, save_booking)
 from .db import write_transaction
 from .errors import BookingError
 from .timeutil import format_ts
@@ -126,11 +126,14 @@ def walk_in_account(db):
 
 
 def book_walk_in(db, actor, court_id, start_hour, hours, now, customer=None,
-                 walk_in_name=None, walk_in_phone=None, coupon_code=None):
+                 walk_in_name=None, walk_in_phone=None, coupon_code=None,
+                 expected_total_cents=None):
     """
     Book a court at the counter for today, paid in cash.
     customer: the person's own account (a users row), or None for the
               shared walk-in account, in which case walk_in_name is required.
+    expected_total_cents: the total shown to the customer; refused if the
+              price changed meanwhile (booking.check_expected_total).
     Returns (booking_id, breakdown); breakdown["cash_cents"] is what to collect.
     """
     day = now.date()
@@ -153,6 +156,7 @@ def book_walk_in(db, actor, court_id, start_hour, hours, now, customer=None,
                                       at_counter=True)
         _check_staff_at(actor, court["location_id"])
         breakdown = price_breakdown(db, user, court, day, hours, now, coupon_code)
+        check_expected_total(breakdown, expected_total_cents)
 
         booking_id = save_booking(db, user, court, day, start_hour, hours, breakdown, now,
                                   created_by=actor["id"], walk_in_name=name, walk_in_phone=phone)

@@ -33,6 +33,7 @@ DROP TABLE IF EXISTS pricing_adjustments;
 DROP TABLE IF EXISTS payment_methods;
 DROP TABLE IF EXISTS verification_requests;
 DROP TABLE IF EXISTS court_status_changes;
+DROP TABLE IF EXISTS court_changes;
 DROP TABLE IF EXISTS users;
 DROP TABLE IF EXISTS courts;
 DROP TABLE IF EXISTS locations;
@@ -119,6 +120,23 @@ CREATE TABLE users (
         (role IN ('front_desk', 'manager')           AND location_id IS NOT NULL) OR
         (role IN ('customer', 'admin', 'walk_in')    AND location_id IS NULL)
     )
+);
+
+
+-- ---------------------------------------------------------------------
+-- court_changes: the log of every other change to a court (adding it,
+-- renaming it, changing its prices): who, when, and each field's old and
+-- new value as JSON, e.g. {"weekday_rate_cents": [50000, 55000]}.
+-- Rows are only added. (Turning a court off and on is logged in
+-- court_status_changes below, because the statistics read that one.)
+-- ---------------------------------------------------------------------
+CREATE TABLE court_changes (
+    id          INTEGER PRIMARY KEY,
+    court_id    INTEGER NOT NULL REFERENCES courts(id),
+    action      TEXT    NOT NULL CHECK (action IN ('created', 'edited')),
+    details     TEXT    NOT NULL,
+    changed_by  INTEGER NOT NULL REFERENCES users(id),
+    changed_at  TEXT    NOT NULL
 );
 
 
@@ -409,6 +427,7 @@ CREATE TABLE credit_transactions (
 -- ---------------------------------------------------------------------
 CREATE INDEX idx_courts_location        ON courts(location_id);
 CREATE INDEX idx_court_status_court     ON court_status_changes(court_id, changed_at);
+CREATE INDEX idx_court_changes_court    ON court_changes(court_id, changed_at);
 CREATE INDEX idx_coupon_changes_coupon  ON coupon_changes(coupon_id, changed_at);
 CREATE INDEX idx_users_location         ON users(location_id);
 CREATE INDEX idx_bookings_court_date    ON bookings(court_id, booking_date);  -- availability check

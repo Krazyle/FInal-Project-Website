@@ -1,6 +1,18 @@
 """
-Managing courts. Step 5 of Day 3: turning a court off and back on.
-(Creating courts and changing prices come with the Day 4 management logic.)
+Managing courts: adding them, names and prices (Day 4 step 6d), and turning
+them off and back on (Day 3 step 5).
+
+Adding courts and changing prices: the admin only (PLAN.md).
+  * a new court opens now (created_at), so the statistics only count its
+    hours from now on
+  * a court's NAME and PRICES can be changed at any time. New bookings use
+    the new prices; bookings already made keep the price they were made at.
+  * its SPORT, LOCATION and INDOOR/OUTDOOR can't be changed: that would
+    silently rewrite its history in the statistics (e.g. a court switched
+    to indoor would make its whole past count as indoor in the rainy-season
+    comparison). If a court really changes, add a new court and turn the
+    old one off, so the history stays honest.
+  * every change is logged in court_changes (who, when, old and new value)
 
 Turning a court off (repairs, resurfacing, a storm-damaged net...):
   * the court disappears from the availability grid and search, and
@@ -14,12 +26,143 @@ upcoming booking is cancelled and refunded, or nothing changes at all.
 Who: managers for courts at their own location (they're the first to know
 about a broken net or a flooded court), and the admin for any court.
 """
+import json
+
 from .cancellations import cancel_within_transaction
 from .db import write_transaction
 from .errors import CourtError
 from .timeutil import format_ts
 
 CAN_TURN_COURTS_ON_OFF = ("manager", "admin")
+LOGGED_FIELDS = ("location_id", "name", "sport", "is_indoor", "weekday_rate_cents", "weekend_rate_cents")
+EDITABLE = ("name", "weekday_rate_cents", "weekend_rate_cents")
+FIXED = ("sport", "location_id", "is_indoor")     # can't change after the court is added
+
+
+# --- Adding courts, names and prices (admin only) ----------------------------------------
+
+def creation_details(fields):
+    """The log entry for a new court: every field, from nothing to its value."""
+    return {key: [None, value] for key, value in fields.items()}
+
+
+def _log(db, court_id, action, details, actor, now):
+    db.execute(
+        """INSERT INTO court_changes (court_id, action, details, changed_by, changed_at)
+           VALUES (?, ?, ?, ?, ?)""",
+        (court_id, action, json.dumps(details, ensure_ascii=False, sort_keys=True), actor["id"],
+         format_ts(now)),
+    )
+
+
+def _check_rate(value, label):
+    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+        raise CourtError(f"The {label} rate must be a positive amount.")
+
+
+def _check_name_free(db, location_id, name, court_id=None):
+    taken = db.execute("SELECT 1 FROM courts WHERE location_id = ? AND name = ? AND id IS NOT ?",
+                       (location_id, name, court_id)).fetchone()
+    if taken:
+        raise CourtError(f"This location already has a court called {name}.")
+
+
+def add_court(db, actor, location_id, name, sport, is_indoor, weekday_rate_cents,
+              weekend_rate_cents, now):
+    """Add a court to a location; it can be booked from now on. Returns its id."""
+    if actor["role"] != "admin":
+        raise CourtError("Only the admin can add courts.")
+    name = (name or "").strip()
+    if not name:
+        raise CourtError("Give the court a name, e.g. Pickleball 4.")
+    if sport not in ("tennis", "pickleball"):
+        raise CourtError("Choose tennis or pickleball.")
+    _check_rate(weekday_rate_cents, "weekday")
+    _check_rate(weekend_rate_cents, "weekend")
+    with write_transaction(db):
+        location = db.execute("SELECT 1 FROM locations WHERE id = ?", (location_id,)).fetchone()
+        if location is None:
+            raise CourtError("That location doesn't exist.")
+        _check_name_free(db, location_id, name)
+        fields = {"location_id": location_id, "name": name, "sport": sport,
+                  "is_indoor": int(bool(is_indoor)), "weekday_rate_cents": weekday_rate_cents,
+                  "weekend_rate_cents": weekend_rate_cents}
+        cur = db.execute(
+            """INSERT INTO courts (location_id, name, sport, is_indoor, weekday_rate_cents,
+                                   weekend_rate_cents, created_at)
+               VALUES (:location_id, :name, :sport, :is_indoor, :weekday_rate_cents,
+                       :weekend_rate_cents, :created_at)""",
+            {**fields, "created_at": format_ts(now)},
+        )
+        _log(db, cur.lastrowid, "created", creation_details(fields), actor, now)
+    return cur.lastrowid
+
+
+def update_court(db, actor, court_id, now, **changes):
+    """
+    Change a court's name and/or prices (admin only). Returns the logged
+    changes, e.g. {"weekday_rate_cents": [50000, 55000]}.
+    """
+    if actor["role"] != "admin":
+        raise CourtError("Only the admin can change court names and prices.")
+    fixed = set(changes) & set(FIXED)
+    if fixed:
+        raise CourtError("A court's sport, location and indoor/outdoor can't be changed: add a new "
+                         "court and turn this one off instead, so its history stays correct.")
+    unknown = set(changes) - set(EDITABLE)
+    if unknown:
+        raise CourtError(f"Unknown court fields: {', '.join(sorted(unknown))}.")
+    if "name" in changes:
+        changes["name"] = (changes["name"] or "").strip()
+        if not changes["name"]:
+            raise CourtError("Give the court a name.")
+    for field, label in (("weekday_rate_cents", "weekday"), ("weekend_rate_cents", "weekend")):
+        if field in changes:
+            _check_rate(changes[field], label)
+
+    with write_transaction(db):
+        court = db.execute("SELECT * FROM courts WHERE id = ?", (court_id,)).fetchone()
+        if court is None:
+            raise CourtError("That court wasn't found.")
+        diff = {key: [court[key], value] for key, value in changes.items() if court[key] != value}
+        if not diff:
+            raise CourtError("Nothing was changed.")
+        if "name" in diff:
+            _check_name_free(db, court["location_id"], changes["name"], court_id)
+        # Column names come from EDITABLE (checked above), never from the visitor.
+        db.execute(f"UPDATE courts SET {', '.join(f'{key} = ?' for key in diff)} WHERE id = ?",
+                   [changes[key] for key in diff] + [court_id])
+        _log(db, court_id, "edited", diff, actor, now)
+    return diff
+
+
+def history(db, court_id):
+    """Every change to a court, newest first: adding/editing it and turning it off/on."""
+    edits = [dict(r, details=json.loads(r["details"])) for r in db.execute(
+        """SELECT ch.action, ch.details, ch.changed_at, u.full_name AS changed_by_name
+           FROM court_changes ch JOIN users u ON u.id = ch.changed_by
+           WHERE ch.court_id = ?""", (court_id,))]
+    switches = [{"action": "turned on" if r["is_active"] else "turned off",
+                 "details": {"reason": r["reason"]} if r["reason"] else {},
+                 "changed_at": r["changed_at"], "changed_by_name": r["changed_by_name"]}
+                for r in db.execute(
+        """SELECT s.is_active, s.reason, s.changed_at, u.full_name AS changed_by_name
+           FROM court_status_changes s JOIN users u ON u.id = s.changed_by
+           WHERE s.court_id = ?""", (court_id,))]
+    return sorted(edits + switches, key=lambda r: r["changed_at"], reverse=True)
+
+
+def list_courts(db, location_id=None):
+    """Courts (one location, or all), with their location name, for the management pages."""
+    return db.execute(
+        """SELECT c.*, l.name AS location_name FROM courts c JOIN locations l ON l.id = c.location_id
+           WHERE (? IS NULL OR c.location_id = ?)
+           ORDER BY l.name, c.sport DESC, c.name""",
+        (location_id, location_id),
+    ).fetchall()
+
+
+# --- Turning courts off and on (managers at their location, and the admin) ----------------
 
 
 def _load_court_for(db, actor, court_id):

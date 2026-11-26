@@ -35,6 +35,12 @@ A class project: a booking website for a tennis and pickleball business with 10 
   - **No overlaps within the same scope:** two holidays, or two events at one location. A local event may overlap a holiday.
   - **Only upcoming ones** can be edited or removed. One in progress can only be **ended early** (today becomes its last day). Past ones are locked. New ones can't start in the past.
 - Only the admin changes court rates.
+- **Courts (admin):**
+  - **Adding:** a new court opens now; statistics count it from then.
+  - **Name and prices** can change at any time; new bookings use the new prices, and existing bookings keep theirs.
+  - **Sport, location and indoor/outdoor can't change:** that would rewrite its history in the statistics. Instead, add a new court and turn the old one off.
+  - **Logging:** every change goes into `court_changes`.
+- **No surprise charges:** checkout sends the total it showed, and if a rate, event or coupon changed in the meantime, the booking is refused with the new price to confirm. That's online and at the counter.
 
 **Coupons**
 - Percent off or peso amount off, one per booking.

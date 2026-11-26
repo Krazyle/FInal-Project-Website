@@ -49,6 +49,7 @@ from werkzeug.security import generate_password_hash
 
 from app import config, pricing, timeutil
 from app import coupons as coupon_rules     # "coupons" is already a variable name in this file
+from app import courts as court_rules       # "courts" too
 from app.cancellations import SOURCE_NOTE
 from app.db import connect, init_db
 from app.timeutil import format_ts as ts
@@ -235,7 +236,7 @@ def insert_locations(conn, created):
     return locations
 
 
-def _add_court(conn, location_id, name, sport, indoor, weekday_pesos, weekend_pesos, opened):
+def _add_court(conn, location_id, name, sport, indoor, weekday_pesos, weekend_pesos, opened, admin_id):
     court = {
         "location_id": location_id, "name": name, "sport": sport, "is_indoor": int(indoor),
         "weekday_rate_cents": pesos(weekday_pesos), "weekend_rate_cents": pesos(weekend_pesos),
@@ -248,12 +249,19 @@ def _add_court(conn, location_id, name, sport, indoor, weekday_pesos, weekend_pe
                    :weekday_rate_cents, :weekend_rate_cents, :created_at)""",
         court,
     )
+    # The change log starts with the court being added (same format as courts.py).
+    details = court_rules.creation_details({k: court[k] for k in court_rules.LOGGED_FIELDS})
+    conn.execute(
+        """INSERT INTO court_changes (court_id, action, details, changed_by, changed_at)
+           VALUES (?, 'created', ?, ?, ?)""",
+        (cur.lastrowid, json.dumps(details, ensure_ascii=False, sort_keys=True), admin_id, ts(opened)),
+    )
     # Used by this script only: when the court exists, and when it was off.
     court.update(id=cur.lastrowid, opened=opened, closures=[])
     return court
 
 
-def insert_courts(conn, locations, opened):
+def insert_courts(conn, locations, opened, admin_id):
     courts = []
     for loc in locations:
         counts = {"tennis": random.randint(2, 3), "pickleball": random.randint(2, 5)}
@@ -266,11 +274,11 @@ def insert_courts(conn, locations, opened):
                     weekday += 100
                 weekend = weekday + random.choice([150, 200])
                 courts.append(_add_court(conn, loc["id"], f"{sport.title()} {number}", sport,
-                                         indoor, weekday, weekend, opened))
+                                         indoor, weekday, weekend, opened, admin_id))
     return courts
 
 
-def add_new_court(conn, locations, courts, today):
+def add_new_court(conn, locations, courts, today, admin_id):
     """
     One court opened 120 days ago (pickleball's growth), so the statistics
     show a court that only counts from the day it opened.
@@ -278,7 +286,8 @@ def add_new_court(conn, locations, courts, today):
     loc = next(l for l in locations if l["name"] == "Bangkal")
     number = 1 + sum(1 for c in courts if c["location_id"] == loc["id"] and c["sport"] == "pickleball")
     opened = datetime.combine(today - timedelta(days=120), time(6))
-    courts.append(_add_court(conn, loc["id"], f"Pickleball {number}", "pickleball", True, 550, 700, opened))
+    courts.append(_add_court(conn, loc["id"], f"Pickleball {number}", "pickleball", True, 550, 700,
+                             opened, admin_id))
 
 
 def add_court_closure(conn, locations, courts, staff, today):
@@ -924,9 +933,10 @@ def main():
 
     with conn:   # one transaction: much faster, and all-or-nothing
         locations = insert_locations(conn, business_opened)
-        courts = insert_courts(conn, locations, business_opened)
-        add_new_court(conn, locations, courts, today)
+        # Staff first: the admin is recorded as the one who added the courts.
         admin_id, walk_in_id, staff = insert_staff(conn, locations, password_hash, business_opened)
+        courts = insert_courts(conn, locations, business_opened, admin_id)
+        add_new_court(conn, locations, courts, today, admin_id)
         add_court_closure(conn, locations, courts, staff, today)
         customers = insert_customers(conn, locations, password_hash, window_start, now, verifications)
         insert_password_resets(customers, window_start, now, verifications)
