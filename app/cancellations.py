@@ -3,9 +3,9 @@ Cancelling bookings, and the refund that goes with it.
 
 Who may cancel what:
   customer     their own bookings, before the start time
+  front desk   any booking at their location (online or counter), until it ends
   manager      any booking at their location, until it ends (e.g. rain mid-game)
-  admin        any booking, until it ends
-  front desk   counter bookings at their location (made by mistake), until it ends
+  admin        any booking at any location, until it ends
 Staff must give a reason.
 
 The refund:
@@ -45,9 +45,6 @@ def _check_permission(actor, row, now):
         raise BookingError("You can't cancel bookings.")
     if actor["role"] != "admin" and actor["location_id"] != row["location_id"]:
         raise BookingError("You can only cancel bookings at your own location.")
-    made_at_counter = row["created_by"] != row["user_id"]
-    if actor["role"] == "front_desk" and not made_at_counter:
-        raise BookingError("Front desk staff can only cancel bookings made at the counter.")
     if booking_end(row) <= now:
         raise BookingError("This booking has already ended, so it can't be cancelled.")
     return True

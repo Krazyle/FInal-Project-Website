@@ -13,7 +13,7 @@ A class project: a booking website for a tennis and pickleball business with 10 
 |---|---|
 | **Visitor** (not logged in) | Browse locations, courts, prices, availability; use the date and time search |
 | **Customer** | Everything a visitor can do, plus: book (once verified), pay, cancel, see their bookings, credits and spending, manage saved payment methods, edit their profile |
-| **Front desk** (one location) | Today's bookings list with customer name and phone; check in and undo check-in; book walk-ins and take cash |
+| **Front desk** (one location) | Today's bookings list with customer name and phone; check in and undo check-in; book walk-ins and take cash; cancel any booking at their location, online or counter (reason required, 100% refund) |
 | **Manager** (one location) | Their location's dashboard and bookings; cancel bookings (reason required, 100% refund); local events; location coupons; give credit to any customer; create front desk accounts |
 | **Admin** (whole business) | The dashboard for all locations; locations, courts and court prices; holidays; coupons for all locations; give credit; create manager and front desk accounts |
 | **Walk-in account** | One shared account that can't log in. Walk-ins without an account are booked under it. |
@@ -44,7 +44,7 @@ A class project: a booking website for a tennis and pickleball business with 10 
 - Less than 24 hours before: 50% back as credit.
 - After the start: can't cancel.
 
-**Staff cancellations** (rain, repairs, a court turned off): always 100% back as credit, with a reason required. Turning a court off cancels its upcoming bookings automatically.
+**Staff cancellations** (rain, repairs, a court turned off): always 100% back as credit, with a reason required. Front desk and managers can cancel at their own location, and the admin anywhere. Staff can cancel until the booking **ends**, which covers rain mid-game; customers can only cancel before it starts. Turning a court off cancels its upcoming bookings automatically.
 
 **Credits**
 - Never expire.

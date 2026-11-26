@@ -143,12 +143,21 @@ def test_admin_can_cancel_anywhere(db):
     assert cancel(db, b, ADMIN, reason="Private event")["percent"] == 100
 
 
-def test_front_desk_only_cancels_counter_bookings(db):
+def test_front_desk_cancels_online_and_counter_bookings_at_their_location(db):
     online = book(db, ANA)
-    with pytest.raises(BookingError, match="made at the counter"):
-        cancel(db, online, DESK, reason="x")
+    refund = cancel(db, online, DESK, reason="Customer called the front desk")
+    assert (refund["percent"], refund["refund_type"]) == (100, "credit")
     counter = add_booking(db, ANA, 2, THU.isoformat(), 12, 13, created_by=DESK)
     assert cancel(db, counter, DESK, reason="Entered by mistake")["refund_type"] == "credit"
+
+
+def test_front_desk_needs_a_reason_and_their_own_location(db):
+    b = book(db, ANA)
+    with pytest.raises(BookingError, match="give a reason"):
+        cancel(db, b, DESK)
+    bravo = book(db, ANA, court=4, start=8, hours=1)          # a booking at Bravo
+    with pytest.raises(BookingError, match="your own location"):
+        cancel(db, bravo, DESK, reason="x")
 
 
 # --- Shared walk-in account: cash back, no credit ------------------------------------
