@@ -1,10 +1,15 @@
 """
-Public and customer pages: home, locations, search, booking (Day 3).
+Public and customer pages: home, locations, search, booking (Day 5).
 Visitors can browse everything here without an account; only booking
 needs a verified login.
-"""
-from flask import Blueprint, render_template
 
+Pages are thin (CLAUDE.md rule 1): each one calls a service function and
+hands the result to a template. No SQL here.
+"""
+from flask import Blueprint, abort, render_template
+
+from . import locations
+from .booking import hour_label
 from .db import get_db
 
 bp = Blueprint("customer", __name__)
@@ -12,19 +17,12 @@ bp = Blueprint("customer", __name__)
 
 @bp.route("/")
 def index():
-    # One row per location with its court counts and cheapest weekday rate.
-    # SUM(condition) counts the rows where the condition is true (1) in SQLite.
-    locations = get_db().execute(
-        """
-        SELECT l.id, l.name, l.barangay, l.address,
-               SUM(c.sport = 'tennis')     AS tennis_courts,
-               SUM(c.sport = 'pickleball') AS pickleball_courts,
-               MIN(c.weekday_rate_cents)   AS from_rate_cents
-        FROM locations l
-        JOIN courts c ON c.location_id = l.id AND c.is_active = 1
-        WHERE l.is_active = 1
-        GROUP BY l.id
-        ORDER BY l.name
-        """
-    ).fetchall()
-    return render_template("customer/index.html", locations=locations)
+    return render_template("customer/index.html", locations=locations.list_locations(get_db()))
+
+
+@bp.route("/locations/<int:location_id>")
+def location(location_id):
+    details = locations.location_details(get_db(), location_id)
+    if details is None:
+        abort(404)
+    return render_template("customer/location.html", **details, hour_label=hour_label)

@@ -263,6 +263,30 @@ main.container { padding-top: 24px; padding-bottom: 48px; min-height: 60vh; }
   border-radius: 999px;
 }
 
+/* --- Location page --------------------------------------------------------- */
+
+.back-link { margin: 16px 0 0; }
+
+/* Keeps the photo's space in the layout until the real photos arrive (Day 7). */
+.photo-placeholder {
+  aspect-ratio: 16 / 7;
+  max-height: 260px;           /* on wide screens, don't push the courts off the screen */
+  width: 100%;
+  margin: 8px 0 16px;
+  background: var(--color-primary-soft);
+  border-radius: var(--radius);
+}
+
+/* Label on the left, price on the right. */
+.price-list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 16px;
+  margin: 0;
+}
+.price-list dt { color: var(--color-muted); }
+.price-list dd { margin: 0; font-weight: 600; text-align: right; }
+
 /* --- Footer ---------------------------------------------------------------- */
 
 .site-footer {

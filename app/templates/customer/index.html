@@ -12,7 +12,7 @@
   <ul class="card-grid">
     {% for loc in locations %}
       <li class="card">
-        <h3>{{ loc.name }}</h3>
+        <h3><a href="{{ url_for('customer.location', location_id=loc.id) }}">{{ loc.name }}</a></h3>
         <p class="muted">{{ loc.address }}, {{ loc.barangay }}</p>
         <p>
           <span class="badge">{{ loc.tennis_courts }} tennis</span>

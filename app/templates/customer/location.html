@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ location.name }}{% endblock %}
+
+{% block content %}
+<p class="back-link"><a href="{{ url_for('customer.index') }}">← All locations</a></p>
+
+<section class="hero">
+  <h1>{{ location.name }}</h1>
+  <p>{{ location.address }}, {{ location.barangay }}, Makati</p>
+  <p>Open {{ hour_label(location.open_hour) }} to {{ hour_label(location.close_hour) }}, every day</p>
+</section>
+
+{# Space for the location's photo (Day 7). #}
+<div class="photo-placeholder" aria-hidden="true"></div>
+
+{% for sport, label in [("tennis", "Tennis"), ("pickleball", "Pickleball")] %}
+  {% set sport_courts = courts | selectattr("sport", "equalto", sport) | list %}
+  {% if sport_courts %}
+    <section aria-labelledby="{{ sport }}-heading">
+      <h2 id="{{ sport }}-heading">{{ label }} courts</h2>
+      <ul class="card-grid">
+        {% for court in sport_courts %}
+          <li class="card">
+            <h3>{{ court.name }}</h3>
+            <p><span class="badge">{{ "Indoor" if court.is_indoor else "Outdoor" }}</span></p>
+            <dl class="price-list">
+              <dt>Weekdays</dt><dd>{{ court.weekday_rate_cents | peso }}/hour</dd>
+              <dt>Weekends</dt><dd>{{ court.weekend_rate_cents | peso }}/hour</dd>
+            </dl>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+{% endfor %}
+
+<p class="muted">Holidays and local events can change the price. You'll always see the exact price before you pay.</p>
+{% endblock %}
