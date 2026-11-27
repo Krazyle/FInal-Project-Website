@@ -12,6 +12,7 @@
   --color-primary: #1f7a4d;
   --color-primary-dark: #175f3b;
   --color-primary-soft: #e7f4ec;
+  --color-on-primary: #ffffff;   /* text on primary-coloured buttons */
   --color-text: #1d2433;
   --color-muted: #5b6475;
   --color-border: #d6dbe4;
@@ -19,9 +20,11 @@
   --color-surface: #ffffff;
   --color-error: #b42318;
   --color-error-soft: #fef3f2;
+  --color-error-border: #fecdca;
   --color-success-soft: #ecfdf3;
   --color-info-soft: #eef4ff;
   --color-warning-soft: #fff8e6;
+  --color-warning-border: #f5d48a;
 
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --radius: 10px;
@@ -64,7 +67,7 @@ main.container { padding-top: 24px; padding-bottom: 48px; min-height: 60vh; }
 
 /* Keyboard users can jump straight past the menu. */
 .skip-link { position: absolute; left: -9999px; }
-.skip-link:focus { left: var(--space); top: 8px; z-index: 10; background: #fff; padding: 8px; }
+.skip-link:focus { left: var(--space); top: 8px; z-index: 10; background: var(--color-surface); padding: 8px; }
 
 :focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
 
@@ -116,7 +119,7 @@ main.container { padding-top: 24px; padding-bottom: 48px; min-height: 60vh; }
   color: var(--color-text);
 }
 .nav-user { color: var(--color-muted); }
-.site-nav .btn { margin: 8px 0; justify-content: center; color: #fff; }
+.site-nav .btn { margin: 8px 0; justify-content: center; color: var(--color-on-primary); }
 
 /* Wider screens: menu sits in the header row, toggle hidden. */
 @media (min-width: 768px) {
@@ -142,8 +145,8 @@ main.container { padding-top: 24px; padding-bottom: 48px; min-height: 60vh; }
   text-decoration: none;
   cursor: pointer;
 }
-.btn-primary { background: var(--color-primary); color: #fff; }
-.btn-primary:hover { background: var(--color-primary-dark); color: #fff; }
+.btn-primary { background: var(--color-primary); color: var(--color-on-primary); }
+.btn-primary:hover { background: var(--color-primary-dark); color: var(--color-on-primary); }
 .btn-secondary { background: var(--color-surface); color: var(--color-text); border-color: var(--color-border); }
 .btn-small { min-height: 36px; padding: 0 14px; }
 .btn-block { width: 100%; }
@@ -201,12 +204,12 @@ main.container { padding-top: 24px; padding-bottom: 48px; min-height: 60vh; }
   background: var(--color-info-soft);
 }
 .alert-success { background: var(--color-success-soft); }
-.alert-error   { background: var(--color-error-soft); border-color: #fecdca; color: var(--color-error); }
+.alert-error   { background: var(--color-error-soft); border-color: var(--color-error-border); color: var(--color-error); }
 
 .banner {
   padding: 10px 0;
   background: var(--color-warning-soft);
-  border-bottom: 1px solid #f5d48a;
+  border-bottom: 1px solid var(--color-warning-border);
 }
 
 /* --- Account pages (login, sign up...) ------------------------------------- */
