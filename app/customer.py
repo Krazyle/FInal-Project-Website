@@ -10,11 +10,12 @@ from datetime import date
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from . import booking, cancellations, config, customer_bookings, timeutil, venues
+from . import (booking, cancellations, config, credits, customer_bookings, payments, timeutil,
+               users, venues)
 from .auth import roles_required, verified_required
 from .booking import hour_label
 from .db import get_db
-from .errors import BookingError, RuleError
+from .errors import AccountError, BookingError, RuleError
 from .filters import peso
 
 bp = Blueprint("customer", __name__)
@@ -200,3 +201,104 @@ def cancel(booking_id):
             return redirect(url_for("customer.booking_details", booking_id=booking_id))
     return render_template("customer/cancel.html", **receipt, error=error, hour_label=hour_label,
                            full_refund_hours=config.FULL_REFUND_NOTICE_HOURS), status
+
+
+# --- Account: profile, payment methods, credit (Day 5 step 6) ------------------------------
+# Each form posts to its own address and comes back to its page with a
+# message ("post/redirect/get"), so refreshing never repeats a change.
+
+CONTACT_LABELS = {"email": "email", "sms": "mobile number"}
+
+
+@bp.route("/account")
+@roles_required("customer")
+def account():
+    return render_template("customer/account.html", payment_methods=payments.list_methods(
+        get_db(), g.user["id"]), credit_cents=credits.balance(get_db(), g.user["id"]))
+
+
+@bp.route("/account/name", methods=("POST",))
+@roles_required("customer")
+def change_name():
+    try:
+        users.update_name(get_db(), g.user, request.form.get("full_name"))
+        flash("Your name was updated.", "success")
+    except AccountError as e:
+        flash(str(e), "error")
+    return redirect(url_for("customer.account"))
+
+
+@bp.route("/account/contact/<channel>", methods=("POST",))
+@roles_required("customer")
+def change_contact(channel):
+    """Add, change (value given) or remove (remove=1) the email or mobile number."""
+    if channel not in CONTACT_LABELS:
+        abort(404)
+    if request.form.get("remove"):
+        value = None                                    # only the Remove button removes
+    else:
+        value = (request.form.get(f"value-{channel}") or "").strip()
+        if not value:      # an empty box would mean "remove" to the service: ask instead
+            flash(f"Enter the new {CONTACT_LABELS[channel]}.", "error")
+            return redirect(url_for("customer.account"))
+    try:
+        sent_to = users.change_contact(get_db(), g.user, channel, value, timeutil.now())
+    except AccountError as e:
+        flash(str(e), "error")
+        return redirect(url_for("customer.account"))
+    if sent_to is None:
+        flash(f"Your {CONTACT_LABELS[channel]} was removed.", "success")
+        return redirect(url_for("customer.account"))
+    flash(f"We sent a 6-digit code to {sent_to}. Enter it to verify your new "
+          f"{CONTACT_LABELS[channel]}.", "success")
+    return redirect(url_for("auth.verify", channel=channel, next=url_for("customer.account")))
+
+
+@bp.route("/account/password", methods=("POST",))
+@roles_required("customer")
+def change_password():
+    new = request.form.get("new_password", "")
+    if new != request.form.get("confirm_password", ""):
+        flash("The two new passwords don't match.", "error")
+        return redirect(url_for("customer.account"))
+    try:
+        users.change_password(get_db(), g.user, request.form.get("current_password"), new)
+        flash("Your password was changed.", "success")
+    except AccountError as e:
+        flash(str(e), "error")
+    return redirect(url_for("customer.account"))
+
+
+@bp.route("/account/payment-methods", methods=("GET", "POST"))
+@roles_required("customer")
+def payment_methods():
+    """GET: the saved methods. POST: add one, make one the default, or remove one."""
+    db, user_id = get_db(), g.user["id"]
+    if request.method == "POST":
+        action, method_id = request.form.get("action"), _whole_number(request.form.get("method_id"))
+        try:
+            if action == "add":
+                payments.save_method(db, user_id, request.form.get("provider"),
+                                     request.form.get("number"), timeutil.now(),
+                                     make_default=bool(request.form.get("make_default")))
+                flash("Payment method saved.", "success")
+            elif action == "default":
+                payments.save_default(db, user_id, method_id)
+                flash("Default payment method changed.", "success")
+            elif action == "remove":
+                payments.delete_method(db, user_id, method_id)
+                flash("Payment method removed.", "success")
+        except RuleError as e:
+            flash(str(e), "error")
+        return redirect(url_for("customer.payment_methods"))
+    return render_template("customer/payment_methods.html",
+                           payment_methods=payments.list_methods(db, user_id))
+
+
+@bp.route("/account/credit")
+@roles_required("customer")
+def credit():
+    db = get_db()
+    return render_template("customer/credit.html", balance_cents=credits.balance(db, g.user["id"]),
+                           history=credits.history(db, g.user["id"]),
+                           spending=customer_bookings.spending(db, g.user), hour_label=hour_label)

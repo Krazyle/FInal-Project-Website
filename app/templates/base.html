@@ -24,7 +24,10 @@
           {% if not g.user or g.user.role == "customer" %}
             <li><a href="{{ url_for('customer.index') }}">Locations</a></li>
             <li><a href="{{ url_for('customer.search') }}">Find a court</a></li>
-            {% if g.user %}<li><a href="{{ url_for('customer.my_bookings') }}">My bookings</a></li>{% endif %}
+            {% if g.user %}
+              <li><a href="{{ url_for('customer.my_bookings') }}">My bookings</a></li>
+              <li><a href="{{ url_for('customer.account') }}">Account</a></li>
+            {% endif %}
           {% elif g.user.role == "front_desk" %}
             <li><a href="{{ url_for('desk.home') }}">Front desk</a></li>
           {% elif g.user.role == "manager" %}

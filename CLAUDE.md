@@ -62,6 +62,7 @@ When two files must show the same number, add a **reconciliation test** that che
 - After writing tests, **break the code on purpose** and confirm the tests fail. The edit must report that it applied (count 1) before the tests run; restore the file and check it matches exactly.
 - If a test fails, work out whether the test or the code is wrong **before** changing either, and say which.
 - Check speed on the full fake data (`instance/courts.db`) for anything that reads a lot of bookings.
+- **Browser walkthroughs that log in or change data** run on a copy of the database, served at `127.0.0.1` (not `localhost`), so the login doesn't carry over to the user's normal server. Log out afterwards.
 
 ## 6. Working with the user
 

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Account{% endblock %}
+
+{# One card for the email or the mobile number: show it, change it, or remove it
+   (removing is only offered when the other contact exists, since one is required). #}
+{% macro contact(channel, label, value, verified_at, type, inputmode, other_value) %}
+  <section class="card" aria-labelledby="{{ channel }}-heading">
+    <h2 id="{{ channel }}-heading">{{ label }}</h2>
+    {% if value %}
+      <p><strong>{{ value }}</strong>
+        {% if verified_at %}<span class="badge">Verified</span>
+        {% else %}<span class="badge badge-closed">Not verified</span>
+          <a href="{{ url_for('auth.verify', channel=channel, next=url_for('customer.account')) }}">Verify now</a>
+        {% endif %}</p>
+    {% else %}
+      <p class="muted">None added.</p>
+    {% endif %}
+    <form class="form" method="post" action="{{ url_for('customer.change_contact', channel=channel) }}">
+      {{ ui.csrf() }}
+      {{ ui.field("value-" ~ channel, ("New " if value else "Add ") ~ (label | lower), type=type, inputmode=inputmode,
+                  hint="We'll send a code to check it. Until then it counts as not verified.") }}
+      <button class="btn btn-secondary" type="submit">{{ "Change" if value else "Add" }}</button>
+      {% if value and other_value %}
+        <button class="link-button" type="submit" name="remove" value="1">Remove this {{ label | lower }}</button>
+      {% endif %}
+    </form>
+  </section>
+{% endmacro %}
+
+{% block content %}
+<h1 class="page-title">Account</h1>
+
+<nav class="filter-tabs" aria-label="Account">
+  <a href="{{ url_for('customer.account') }}" aria-current="page">Profile</a>
+  <a href="{{ url_for('customer.payment_methods') }}">Payment methods ({{ payment_methods | length }})</a>
+  <a href="{{ url_for('customer.credit') }}">Credit: {{ credit_cents | peso }}</a>
+</nav>
+
+<div class="card-grid account-grid">
+  <section class="card" aria-labelledby="name-heading">
+    <h2 id="name-heading">Name</h2>
+    <form class="form" method="post" action="{{ url_for('customer.change_name') }}">
+      {{ ui.csrf() }}
+      {{ ui.field("full_name", "Full name", value=g.user.full_name, autocomplete="name", required=true) }}
+      <button class="btn btn-secondary" type="submit">Save name</button>
+    </form>
+  </section>
+
+  {{ contact("email", "Email", g.user.email, g.user.email_verified_at, "email", None, g.user.phone) }}
+  {{ contact("sms", "Mobile number", g.user.phone, g.user.phone_verified_at, "tel", "tel", g.user.email) }}
+
+  <section class="card" aria-labelledby="password-heading">
+    <h2 id="password-heading">Password</h2>
+    <form class="form" method="post" action="{{ url_for('customer.change_password') }}">
+      {{ ui.csrf() }}
+      {{ ui.field("current_password", "Current password", type="password", autocomplete="current-password") }}
+      {{ ui.field("new_password", "New password", type="password", autocomplete="new-password") }}
+      {{ ui.field("confirm_password", "New password again", type="password", autocomplete="new-password") }}
+      <button class="btn btn-secondary" type="submit">Change password</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

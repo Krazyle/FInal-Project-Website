@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Credit and spending{% endblock %}
+
+{% set REASONS = {"cancellation_refund": "Refund", "booking_payment": "Used for a booking",
+                  "staff_credit": "Given by staff"} %}
+
+{% block content %}
+<p class="back-link"><a href="{{ url_for('customer.account') }}">← Account</a></p>
+<h1>Credit and spending</h1>
+
+<div class="card-grid stat-grid">
+  <div class="card stat">
+    <p class="stat-label">Credit balance</p>
+    <p class="stat-value">{{ balance_cents | peso }}</p>
+    <p class="hint">Never expires. Used first when you book.</p>
+  </div>
+  <div class="card stat">
+    <p class="stat-label">Spent on games</p>
+    <p class="stat-value">{{ spending.kept_cents | peso }}</p>
+    <p class="hint">{{ spending.games_played }} game{{ "s" if spending.games_played != 1 }} played, plus what was kept from cancellations</p>
+  </div>
+  <div class="card stat">
+    <p class="stat-label">Paid for upcoming games</p>
+    <p class="stat-value">{{ spending.upcoming_cents | peso }}</p>
+    <p class="hint">Counted as spent once they're played</p>
+  </div>
+  <div class="card stat">
+    <p class="stat-label">Favourite location</p>
+    <p class="stat-value">{{ spending.favourite.name if spending.favourite else "–" }}</p>
+    {% if spending.favourite %}<p class="hint">{{ spending.favourite.games }} game{{ "s" if spending.favourite.games != 1 }} played there</p>{% endif %}
+  </div>
+</div>
+
+<h2>Credit history</h2>
+{% if history %}
+  <ul class="booking-list ledger">
+    {% for t in history %}
+      <li>
+        <span>
+          <strong>{{ REASONS[t.reason] }}</strong>
+          {% if t.booking_id %}
+            <br><span class="muted">{{ t.location_name }} · {{ t.court_name }}, {{ t.booking_date | long_date }}, {{ hour_label(t.start_hour) }}</span>
+          {% endif %}
+          {% if t.note and t.reason != "booking_payment" %}<br><span class="muted">{{ t.note }}</span>{% endif %}
+        </span>
+        <span class="booking-list-end">
+          <strong class="{{ 'amount-in' if t.amount_cents > 0 else 'amount-out' }}">{{ "+" if t.amount_cents > 0 }}{{ t.amount_cents | peso }}</strong>
+          <span class="muted">{{ t.created_at[:10] | long_date }}</span>
+        </span>
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p class="muted">No credit yet. Refunds from cancelled bookings appear here.</p>
+{% endif %}
+{% endblock %}

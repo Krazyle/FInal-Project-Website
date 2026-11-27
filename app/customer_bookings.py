@@ -4,12 +4,14 @@ A customer's own bookings, as they see them (Day 5).
 Read-only (cancelling itself is cancellations.py):
   my_bookings   the "My bookings" page: upcoming and past
   receipt       one booking, with how it was paid and any refund
+  spending      totals for the "Credit and spending" page
 
 Every function takes the customer and only returns THEIR bookings, so a
 page can never show someone else's booking by changing the number in the
 address.
 """
 from . import cancellations
+from .analytics.common import KEPT_REVENUE, PLAYED
 from .booking import booking_end, get_booking
 from .errors import BookingError
 
@@ -95,3 +97,34 @@ def receipt(db, user, booking_id, now):
         "payment_label": payment["display_label"] if payment else None,
         "reference_no": payment["reference_no"] if payment else None,
     }
+
+
+def spending(db, user):
+    """
+    What the customer has spent, by the SAME rule as the business's revenue
+    (analytics/common.KEPT_REVENUE), so their figure and the dashboards agree:
+      kept_cents       games played or no-shows, plus what was kept of
+                       cancelled ones (the part not refunded)
+      games_played     completed + no-show bookings
+      upcoming_cents   paid for bookings that haven't happened yet (not
+                       counted above until they're played, like revenue)
+      favourite        the location with the most games played, or None
+    """
+    # KEPT_REVENUE and PLAYED are fixed SQL pieces from analytics/common.py,
+    # never visitor input, so putting them into the SQL text is safe.
+    totals = db.execute(
+        f"""SELECT COALESCE(SUM({KEPT_REVENUE}), 0) AS kept_cents,
+                   COALESCE(SUM({PLAYED}), 0)       AS games_played,
+                   COALESCE(SUM(CASE WHEN b.status = 'confirmed' THEN b.total_cents END), 0)
+                                                    AS upcoming_cents
+            FROM bookings b WHERE b.user_id = ?""",
+        (user["id"],),
+    ).fetchone()
+    favourite = db.execute(
+        f"""SELECT l.name, COUNT(*) AS games
+            FROM bookings b JOIN courts c ON c.id = b.court_id JOIN locations l ON l.id = c.location_id
+            WHERE b.user_id = ? AND {PLAYED}
+            GROUP BY l.id ORDER BY games DESC, l.name LIMIT 1""",
+        (user["id"],),
+    ).fetchone()
+    return {**dict(totals), "favourite": dict(favourite) if favourite else None}

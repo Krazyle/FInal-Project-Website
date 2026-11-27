@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Payment methods{% endblock %}
+
+{% block content %}
+<p class="back-link"><a href="{{ url_for('customer.account') }}">← Account</a></p>
+<h1>Payment methods</h1>
+<p class="muted">Payments are simulated. Only a label like “GCash •••• 4567” is saved, never the full number.</p>
+
+{% if payment_methods %}
+  <ul class="booking-list method-list">
+    {% for m in payment_methods %}
+      <li>
+        <span><strong>{{ m.display_label }}</strong>{% if m.is_default %} <span class="badge">Default</span>{% endif %}</span>
+        <span class="method-actions">
+          {% if not m.is_default %}
+            <form method="post">
+              {{ ui.csrf() }}<input type="hidden" name="method_id" value="{{ m.id }}">
+              <button class="link-button" type="submit" name="action" value="default">Make default</button>
+            </form>
+          {% endif %}
+          <form method="post">
+            {{ ui.csrf() }}<input type="hidden" name="method_id" value="{{ m.id }}">
+            <button class="link-button" type="submit" name="action" value="remove">Remove</button>
+          </form>
+        </span>
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p>No saved payment methods yet.</p>
+{% endif %}
+
+<section class="card add-method" aria-labelledby="add-heading">
+  <h2 id="add-heading">Add a payment method</h2>
+  <form class="form" method="post">
+    {{ ui.csrf() }}
+    <div class="field">
+      <label for="provider">Type</label>
+      <select id="provider" name="provider">
+        <option value="gcash">GCash</option>
+        <option value="maya">Maya</option>
+        <option value="card">Card</option>
+      </select>
+    </div>
+    {{ ui.field("number", "Mobile number or card number", autocomplete="off", inputmode="numeric",
+                hint="GCash and Maya: the 11-digit mobile number. Card: the card number.") }}
+    {% if payment_methods %}
+      <label class="choice"><input type="checkbox" name="make_default" value="1"> Make it my default</label>
+    {% endif %}
+    <button class="btn btn-primary" type="submit" name="action" value="add">Save</button>
+  </form>
+</section>
+{% endblock %}

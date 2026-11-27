@@ -10,6 +10,7 @@ These helpers don't commit; the calling code does.
 """
 import re
 
+from .db import write_transaction
 from .errors import PaymentMethodError  # noqa: F401  (raised here; pages may import it from here)
 from .timeutil import format_ts
 
@@ -123,3 +124,22 @@ def charge(db, booking_id, method_id, amount_cents, now):
            VALUES (?, ?, ?, ?, ?)""",
         (booking_id, method_id, amount_cents, f"MOCK-{booking_id:08d}", format_ts(now)),
     )
+
+
+# --- For the "Payment methods" page: each change is its own transaction -----------------
+# (add_method etc. above don't commit, because checkout also calls them inside
+# the booking's transaction.)
+
+def save_method(db, user_id, provider, number, now, make_default=False):
+    with write_transaction(db):
+        return add_method(db, user_id, provider, number, now, make_default)
+
+
+def save_default(db, user_id, method_id):
+    with write_transaction(db):
+        set_default(db, user_id, method_id)
+
+
+def delete_method(db, user_id, method_id):
+    with write_transaction(db):
+        remove_method(db, user_id, method_id)
