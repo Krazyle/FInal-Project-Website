@@ -8,6 +8,7 @@
   {# Marks that JavaScript is on, so the phone menu can start closed. #}
   <script>document.documentElement.classList.add("js");</script>
   <script src="{{ url_for('static', filename='js/main.js') }}" defer></script>
+  {% block scripts %}{% endblock %}
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>

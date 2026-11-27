@@ -80,4 +80,188 @@
 
 <p class="hint">A rate's change is in percentage points: 42% → 45% is +3 points.
   Green means better, red worse (for cancellations and no-shows, lower is better).</p>
+
+{# --- Charts (step 2b). Each chart has its numbers in a "Show as a table" box,
+   so nothing depends on colour or on hovering. Chart data goes in a JSON
+   script tag; static/js/charts.js draws it. #}
+{% macro bar_chart(id, title, rows, label_key, value_key, value_kind="money") %}
+  <figure class="card chart-card">
+    <figcaption class="chart-title">{{ title }}</figcaption>
+    <div class="chart-box chart-box-bars">
+      <canvas id="{{ id }}" role="img" aria-label="{{ title }}"></canvas>
+    </div>
+    <script type="application/json" data-chart="bars" data-for="{{ id }}" data-kind="{{ value_kind }}">
+      {{ {"labels": rows | map(attribute=label_key) | list, "values": rows | map(attribute=value_key) | list} | tojson }}
+    </script>
+    <details class="chart-table">
+      <summary>Show as a table</summary>
+      <table class="data-table">
+        {% for r in rows %}
+          <tr><th scope="row">{{ r[label_key] }}</th>
+              <td>{% if value_kind == "money" %}{{ r[value_key] | peso }}{% else %}{{ r[value_key] | percent }}{% endif %}</td></tr>
+        {% endfor %}
+      </table>
+    </details>
+  </figure>
+{% endmacro %}
+
+<section class="dashboard-section" aria-labelledby="charts-revenue">
+  <h2 id="charts-revenue">Revenue in detail</h2>
+  <figure class="card chart-card">
+    <figcaption class="chart-title">
+      Revenue by {{ data.group }}, tennis and pickleball
+      <form class="chart-group" method="get" data-auto-update>
+        {# The dashboard's current choices (not the address, which may hold ignored ones). #}
+        <input type="hidden" name="range" value="{{ period.key }}">
+        <input type="hidden" name="start" value="{{ period.start.isoformat() }}">
+        <input type="hidden" name="end" value="{{ period.end.isoformat() }}">
+        {% if scope.location_id and scope.choices %}
+          <input type="hidden" name="location" value="{{ scope.location_id }}">
+        {% endif %}
+        <label for="group">Group by</label>
+        <select id="group" name="group">
+          {% for g in ("day", "week", "month") %}
+            <option value="{{ g }}" {% if g == data.group %}selected{% endif %}>{{ g | capitalize }}</option>
+          {% endfor %}
+        </select>
+        <button class="btn btn-secondary btn-small no-js-only" type="submit">Show</button>
+      </form>
+    </figcaption>
+    <ul class="chart-legend" aria-hidden="true">
+      <li><span class="swatch swatch-1"></span>Tennis</li>
+      <li><span class="swatch swatch-2"></span>Pickleball</li>
+    </ul>
+    <div class="chart-box"><canvas id="chart-over-time" role="img" aria-label="Revenue by {{ data.group }}, tennis and pickleball stacked"></canvas></div>
+    <script type="application/json" data-chart="over-time" data-for="chart-over-time">{{ data.over_time | tojson }}</script>
+    <details class="chart-table">
+      <summary>Show as a table</summary>
+      <table class="data-table">
+        <thead><tr><th scope="col">{{ data.group | capitalize }} starting</th><th scope="col">Tennis</th><th scope="col">Pickleball</th><th scope="col">Total</th></tr></thead>
+        {% for r in data.over_time %}
+          <tr><th scope="row">{{ r.bucket }}</th><td>{{ r.tennis_cents | peso }}</td><td>{{ r.pickleball_cents | peso }}</td><td>{{ r.revenue_cents | peso }}</td></tr>
+        {% endfor %}
+      </table>
+    </details>
+  </figure>
+
+  <div class="chart-pair">
+    {{ bar_chart("chart-by-place", "Revenue by " ~ ("location" if data.places_are == "locations" else "court"),
+                 data.by_place, "name", "revenue_cents") }}
+    <div class="card">
+      <h3 class="chart-title">Tennis and pickleball</h3>
+      <table class="data-table">
+        <thead><tr><th scope="col"></th><th scope="col">Revenue</th><th scope="col">Played</th><th scope="col">Occupancy</th></tr></thead>
+        {% for s in data.by_sport %}
+          <tr><th scope="row">{{ s.sport | capitalize }}</th><td>{{ s.revenue_cents | peso }}</td>
+              <td>{{ "{:,}".format(s.played_bookings) }}</td><td>{{ s.occupancy_rate | percent }}</td></tr>
+        {% endfor %}
+      </table>
+    </div>
+  </div>
+</section>
+
+{% if data.rankings %}
+  <section class="dashboard-section" aria-labelledby="charts-locations">
+    <h2 id="charts-locations">Locations compared</h2>
+    <div class="card table-scroll" tabindex="0">
+      <table class="data-table">
+        <thead><tr><th scope="col">Location</th><th scope="col">Revenue</th><th scope="col">Share</th>
+          <th scope="col">Occupancy</th><th scope="col">Active customers</th>
+          <th scope="col">Cancellations</th><th scope="col">No-shows</th></tr></thead>
+        {% for r in data.rankings %}
+          <tr><th scope="row">{{ r.name }}</th>
+            <td>{{ r.revenue_cents | peso }} <span class="rank">#{{ r.rank_revenue_cents }}</span></td>
+            <td>{{ r.revenue_share | percent }}</td>
+            <td>{{ r.occupancy_rate | percent }} <span class="rank">#{{ r.rank_occupancy_rate }}</span></td>
+            <td>{{ "{:,}".format(r.active_customers) }} <span class="rank">#{{ r.rank_active_customers }}</span></td>
+            <td>{{ r.cancellation_rate | percent }} <span class="rank">#{{ r.rank_cancellation_rate }}</span></td>
+            <td>{{ r.no_show_rate | percent }} <span class="rank">#{{ r.rank_no_show_rate }}</span></td></tr>
+        {% endfor %}
+      </table>
+    </div>
+    <p class="hint">#1 is the best: highest revenue, occupancy and customers; lowest cancellations and no-shows.</p>
+  </section>
+{% endif %}
+
+<section class="dashboard-section" aria-labelledby="charts-busy">
+  <h2 id="charts-busy">Busy hours</h2>
+  <div class="card table-scroll" tabindex="0">
+    <table class="heatmap">
+      <caption class="chart-title">Occupancy by weekday and start hour (darker is fuller)</caption>
+      <thead><tr><th scope="col"></th>{% for h in data.heat_hours %}<th scope="col">{{ hour_label(h) }}</th>{% endfor %}</tr></thead>
+      {% for row in data.heatmap %}
+        <tr><th scope="row">{{ row.day }}</th>
+          {% for c in row.cells %}
+            <td class="{% if c.step is not none %}heat-{{ c.step }}{% else %}heat-none{% endif %}{% if c.is_peak %} is-peak{% endif %}"
+                title="{{ row.day }} {{ hour_label(c.hour) }}: {{ c.occupied }} of {{ c.open }} court-hours booked">{{ (c.rate * 100) | round | int if c.rate is not none else "–" }}</td>
+          {% endfor %}
+        </tr>
+      {% endfor %}
+    </table>
+  </div>
+  <p class="hint">Numbers are % of open court-hours booked. Underlined cells are peak hours.</p>
+</section>
+
+<section class="dashboard-section" aria-labelledby="charts-channels">
+  <h2 id="charts-channels">How people book and pay</h2>
+  <div class="chart-pair">
+    {{ bar_chart("chart-channels", "Share of revenue by channel", data.channels, "label", "revenue_share", "rate") }}
+    {{ bar_chart("chart-payments", "Share of money paid, by method", data.payment_mix.methods, "label", "share", "rate") }}
+  </div>
+</section>
+
+<section class="dashboard-section" aria-labelledby="charts-promos">
+  <h2 id="charts-promos">Coupons and credit</h2>
+  <div class="chart-pair">
+    <div class="card table-scroll" tabindex="0">
+      <h3 class="chart-title">Coupons used</h3>
+      {% if data.coupons %}
+        <table class="data-table">
+          <thead><tr><th scope="col">Code</th><th scope="col">Uses</th><th scope="col">Discount</th><th scope="col">Revenue</th><th scope="col">New customers</th></tr></thead>
+          {% for c in data.coupons %}
+            <tr><th scope="row">{{ c.code }}</th><td>{{ c.uses }}</td><td>{{ c.discount_cents | peso }}</td>
+                <td>{{ c.revenue_cents | peso }}</td><td>{{ c.new_customers }}</td></tr>
+          {% endfor %}
+        </table>
+        <p class="hint">{{ data.coupon_totals.coupon_share | percent }} of bookings used a coupon.</p>
+      {% else %}
+        <p class="muted">No coupons were used.</p>
+      {% endif %}
+    </div>
+    <div class="card">
+      <h3 class="chart-title">Credit</h3>
+      <dl class="price-list">
+        <dt>Given back for cancellations</dt><dd>{{ data.credit_flow.added_from_refunds_cents | peso }}</dd>
+        <dt>Given by staff</dt><dd>{{ data.credit_flow.added_by_staff_cents | peso }}</dd>
+        <dt>Spent on bookings</dt><dd>{{ data.credit_flow.spent_cents | peso }}</dd>
+        {% if data.credit_flow.unspent_at_end_cents is not none %}
+          <dt class="total">Unspent at the end (owed in court time)</dt><dd class="total">{{ data.credit_flow.unspent_at_end_cents | peso }}</dd>
+        {% endif %}
+      </dl>
+    </div>
+  </div>
+</section>
+
+{% if data.seasons %}
+  <section class="dashboard-section" aria-labelledby="charts-seasons">
+    <h2 id="charts-seasons">Rainy season</h2>
+    <div class="card table-scroll" tabindex="0">
+      <table class="data-table">
+        <thead><tr><th scope="col">Season</th><th scope="col">Courts</th><th scope="col">Occupancy</th><th scope="col">Revenue</th></tr></thead>
+        {% for r in data.seasons.rows %}
+          <tr><th scope="row">{{ r.season | capitalize }}</th><td>{{ r.setting | capitalize }}</td>
+              <td>{{ r.occupancy_rate | percent }}</td><td>{{ r.revenue_cents | peso }}</td></tr>
+        {% endfor %}
+      </table>
+      <p class="hint">Rain changes occupancy by
+        {% for setting, points in data.seasons.rain_effect_points.items() %}{% if points is not none %}{{ points | signed }} points {{ setting }}{% else %}– {{ setting }}{% endif %}{{ ", " if not loop.last }}{% endfor %}
+        (rainy months minus dry months).</p>
+    </div>
+  </section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>
+  <script src="{{ url_for('static', filename='js/charts.js') }}" defer></script>
 {% endblock %}

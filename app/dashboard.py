@@ -14,7 +14,8 @@ package's own layer rules are untouched.
 from datetime import date
 
 from . import venues
-from .analytics import customers, losses, revenue, utilization
+from .analytics import channels, customers, locations, losses, promotions, revenue, trends, utilization
+from .analytics.common import GROUPINGS
 from .analytics.periods import CHOICES, Period, PeriodError, get_period
 
 DEFAULT_RANGE = "30d"          # PLAN.md: dashboards open on the last 30 days
@@ -105,15 +106,19 @@ def _trend(change, better):
     return "good" if (change > 0) == (better == "up") else "bad"
 
 
-def headline(db, period: Period, location_id=None):
+def headline(db, period: Period, location_id=None, utilization_summary=None):
     """
     The headline tiles for a period, grouped by section:
       [{"section": "Revenue", "tiles": [{label, kind, current, previous,
          change, change_unit ("%" or "points"), trend}, ...]}, ...]
     Each figure is compared with the previous period of the same length
     (analytics.common.compare_figures: rates in percentage points).
+    utilization_summary: utilization.report()["summary"] if it's already been
+    worked out (it's the slow one), so it isn't worked out twice.
     """
-    figures = {name: compare(db, period, location_id) for name, compare in COMPARERS.items()}
+    figures = {name: (utilization_summary if name == "utilization" and utilization_summary
+                      else compare(db, period, location_id))
+               for name, compare in COMPARERS.items()}
     sections = {}
     for section, key, label, kind, better in TILES:
         figure = figures[section][key]
@@ -126,3 +131,72 @@ def headline(db, period: Period, location_id=None):
             "trend": _trend(change, better),
         })
     return [{"section": SECTIONS[name], "tiles": tiles} for name, tiles in sections.items()]
+
+
+# --- The charts (step 2b) --------------------------------------------------------------------
+
+def choose_group(asked, period: Period):
+    """
+    How the over-time chart groups dates: what was asked for if it's valid,
+    otherwise by day up to 31 days, by week up to 26 weeks, then by month,
+    so a chart never has hundreds of bars.
+    """
+    if asked in GROUPINGS:
+        return asked
+    if period.days <= 31:
+        return "day"
+    return "week" if period.days <= 182 else "month"
+
+
+def _heat_step(rate):
+    """A heatmap cell's shade, 0 (empty) to 4 (full): five even steps of occupancy."""
+    if rate is None:
+        return None
+    return min(int(rate * 5), 4)
+
+
+def charts(db, period: Period, location_id=None, group="day"):
+    """
+    Everything below the headline figures, in display order. Money stays in
+    centavos (the page formats it). Returns
+      {"tiles": headline sections, "over_time", "group", "by_place", "places_are",
+       "by_sport", "heatmap", "channels", "payment_mix", "coupons", "coupon_totals",
+       "credit_flow", "seasons", "rankings"}
+    by_place is revenue by court at one location, or by location for the
+    whole business (the admin), where rankings is the location comparison.
+    """
+    util = utilization.report(db, period, location_id, group)
+    sport_revenue = revenue.by_sport(db, period, location_id)
+    whole_business = location_id is None
+    rankings = locations.report(db, period)["locations"] if whole_business else None
+    if whole_business:
+        by_place = [{"name": r["name"], "revenue_cents": r["revenue_cents"]} for r in rankings]
+    else:
+        by_place = [{"name": r["court_name"], "revenue_cents": r["revenue_cents"]}
+                    for r in revenue.by_court(db, period, location_id)]
+    heatmap = [{"day": row["day"],
+                "cells": [{**cell, "step": _heat_step(cell["rate"])} for cell in row["cells"]]}
+               for row in util["heatmap"]]
+    money = channels.report(db, period, location_id)
+    promos = promotions.report(db, period, location_id)
+    seasons = trends.report(db, period, location_id)["seasons"]
+    return {
+        "tiles": headline(db, period, location_id, utilization_summary=util["summary"]),
+        "group": group,
+        "over_time": revenue.over_time(db, period, location_id, group),
+        "places_are": "locations" if whole_business else "courts",
+        "by_place": sorted(by_place, key=lambda r: -r["revenue_cents"]),
+        "by_sport": [{"sport": sport, **sport_revenue[sport], **util["by_sport"][sport]}
+                     for sport in ("tennis", "pickleball")],
+        "heatmap": heatmap,
+        "heat_hours": [cell["hour"] for cell in heatmap[0]["cells"]] if heatmap else [],
+        "channels": money["by_channel"],
+        "payment_mix": money["payment_mix"],
+        "coupons": promos["coupons"],
+        "coupon_totals": promos["coupon_totals"],
+        "credit_flow": promos["credit_flow"],
+        # Only worth showing when the period has open hours in both seasons.
+        "seasons": seasons if len({r["season"] for r in seasons["rows"] if r["open_hours"]}) == 2
+                   else None,
+        "rankings": rankings,
+    }

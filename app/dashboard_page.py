@@ -15,6 +15,7 @@ from flask import Blueprint, abort, g, render_template, request
 from . import dashboard, timeutil
 from .analytics.periods import MAX_CUSTOM_DAYS
 from .auth import roles_required
+from .booking import hour_label
 from .db import get_db
 
 bp = Blueprint("dashboard", __name__, url_prefix="/dashboard")
@@ -35,7 +36,9 @@ def home():
         abort(403)
     period, notice = dashboard.choose_period(args.get("range"), args.get("start"), args.get("end"),
                                              today)
+    group = dashboard.choose_group(args.get("group"), period)
+    data = dashboard.charts(db, period, scope["location_id"], group)
     return render_template("dashboard/index.html", scope=scope, period=period,
                            previous=period.previous(), notice=notice, today=today,
                            ranges=dashboard.range_choices(), max_days=MAX_CUSTOM_DAYS,
-                           sections=dashboard.headline(db, period, scope["location_id"]))
+                           sections=data["tiles"], data=data, hour_label=hour_label)

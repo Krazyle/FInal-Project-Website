@@ -483,6 +483,53 @@ main.container { padding-top: 24px; padding-bottom: 48px; min-height: 60vh; }
 .trend-bad  { color: var(--color-error); }
 .trend-flat { color: var(--color-muted); }
 
+/* Charts. Series colours: the dataviz reference palette's first two
+   categorical slots (blue, orange), checked for colour-blind separation. */
+:root {
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  /* Heatmap: one blue, light (empty) to dark (full). */
+  --heat-0: #cde2fb; --heat-1: #9ec5f4; --heat-2: #5598e7; --heat-3: #256abf; --heat-4: #104281;
+}
+.chart-card { margin: 0 0 16px; }
+.chart-title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+               gap: 8px; margin: 0 0 8px; font-weight: 600; font-size: 1rem; }
+.chart-group { display: flex; align-items: center; gap: 8px; font-weight: 400; }
+.chart-group select { min-height: 36px; }
+.chart-box { position: relative; height: 260px; }
+.chart-box-bars { height: auto; min-height: 120px; }
+.chart-legend { display: flex; gap: 16px; list-style: none; margin: 0 0 8px; padding: 0; font-size: 0.9rem; }
+.swatch { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border-radius: 3px; vertical-align: -1px; }
+.swatch-1 { background: var(--series-1); }
+.swatch-2 { background: var(--series-2); }
+.chart-table { margin-top: 8px; font-size: 0.9rem; }
+.chart-table summary { cursor: pointer; color: var(--color-primary-dark); }
+.chart-pair { display: grid; gap: 16px; margin-bottom: 16px; }
+@media (min-width: 900px) { .chart-pair { grid-template-columns: 1fr 1fr; align-items: start; } }
+.chart-pair .chart-card { margin: 0; }
+
+/* Plain number tables (the charts' tables, rankings, coupons). */
+.table-scroll { overflow-x: auto; }
+.data-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.data-table th, .data-table td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--color-border);
+                                 white-space: nowrap; }
+.data-table th[scope="row"], .data-table thead th:first-child { text-align: left; }
+.data-table thead th { color: var(--color-muted); font-weight: 600; }
+.rank { color: var(--color-muted); font-size: 0.8rem; }
+
+/* Busy-hours heatmap: the number is in every cell, so colour is a second signal. */
+.heatmap { border-collapse: separate; border-spacing: 2px; font-size: 0.8rem; }
+.heatmap caption { text-align: left; }
+.heatmap th { font-weight: 600; color: var(--color-muted); padding: 2px 4px; white-space: nowrap; }
+.heatmap td { min-width: 34px; padding: 6px 2px; text-align: center; border-radius: 4px; }
+.heat-0 { background: var(--heat-0); }
+.heat-1 { background: var(--heat-1); }
+.heat-2 { background: var(--heat-2); color: #fff; }
+.heat-3 { background: var(--heat-3); color: #fff; }
+.heat-4 { background: var(--heat-4); color: #fff; }
+.heat-none { background: var(--color-bg); color: var(--color-muted); }
+.heatmap td.is-peak { text-decoration: underline; text-underline-offset: 2px; }
+
 /* --- Footer ---------------------------------------------------------------- */
 
 .site-footer {

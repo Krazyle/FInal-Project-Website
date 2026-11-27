@@ -206,3 +206,60 @@ def test_the_default_and_a_bad_range_on_the_page(app):
     html = page(app, ADMIN, "/dashboard/?range=custom&start=2026-11-10&end=2026-11-01")[1]
     assert "The start date must be on or before the end date. Showing the last 30 days instead." in html
     assert '<option value="30d" selected>' in html
+
+
+# --- Charts (step 2b) ----------------------------------------------------------------------------
+# Same bookings: at Alpha this week, Pickleball 1 earned ₱800 (B) and Tennis 1 ₱500 (A).
+
+@pytest.mark.parametrize("asked, days, group", [
+    ("month", 7, "month"),               # asked for and valid: kept
+    (None, 31, "day"), (None, 32, "week"), (None, 182, "week"), (None, 183, "month"),
+    ("year", 7, "day"),                  # not a grouping: the default for the length
+])
+def test_chart_grouping(asked, days, group):
+    from datetime import timedelta
+    period = get_period("custom", TODAY, TODAY - timedelta(days=days - 1), TODAY)
+    assert dashboard.choose_group(asked, period) == group
+
+
+@pytest.mark.parametrize("rate, step", [(None, None), (0, 0), (0.19, 0), (0.2, 1), (0.79, 3), (0.8, 4), (1.0, 4)])
+def test_heatmap_shades(rate, step):
+    assert dashboard._heat_step(rate) == step
+
+
+def test_charts_for_one_location(db, bookings):
+    data = dashboard.charts(db, WEEK, location_id=1)
+    assert data["places_are"] == "courts" and data["rankings"] is None
+    assert [(r["name"], r["revenue_cents"]) for r in data["by_place"]][:2] == \
+        [("Pickleball 1", 80000), ("Tennis 1", 50000)]                       # biggest first
+    assert data["seasons"] is None                                            # November only: dry
+
+
+def test_charts_for_the_whole_business(db, bookings):
+    data = dashboard.charts(db, WEEK)
+    assert data["places_are"] == "locations"
+    assert [(r["name"], r["revenue_cents"]) for r in data["by_place"]] == [("Alpha", 130000), ("Bravo", 50000)]
+    assert [r["name"] for r in data["rankings"]] == ["Alpha", "Bravo"]
+
+
+@pytest.mark.parametrize("location_id", [None, 1])
+def test_the_charts_add_up_to_the_headline_revenue(db, bookings, location_id):
+    """Reconciliation: over time, by court/location and by sport all sum to the Revenue tile."""
+    data = dashboard.charts(db, WEEK, location_id)
+    total = tiles(data["tiles"])["Revenue"]["current"]
+    assert sum(r["revenue_cents"] for r in data["over_time"]) == total
+    assert sum(r["revenue_cents"] for r in data["by_place"]) == total
+    assert sum(s["revenue_cents"] for s in data["by_sport"]) == total
+
+
+def test_sharing_the_utilization_work_changes_no_figure(db, bookings):
+    assert dashboard.charts(db, WEEK, 1)["tiles"] == dashboard.headline(db, WEEK, 1)
+
+
+def test_the_page_shows_the_charts_and_their_tables(app, bookings):
+    status, html = page(app, MGR_ALPHA, "/dashboard/?range=7d&group=week")
+    assert "Revenue by week, tennis and pickleball" in html and "Revenue by court" in html
+    assert 'data-chart="over-time"' in html and html.count("Show as a table") == 4
+    assert "Locations compared" not in html                       # the admin's comparison
+    assert "cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" in html
+    assert "Locations compared" in page(app, ADMIN)[1]

@@ -59,15 +59,19 @@ When two files must show the same number, add a **reconciliation test** that che
 ## 5. Tests
 
 - Every service function gets tests with **hand-checkable numbers**: the small dataset in `tests/conftest.py`, with the expected figures explained in the test file's opening comment.
-- After writing tests, **break the code on purpose** and confirm the tests fail. The edit must report that it applied (count 1) before the tests run; restore the file and check it matches exactly.
+- **Fewer, focused tests:** tests that pin a rule or a number; no near-duplicates (about 15–25 per step).
+- After writing tests, **break the code on purpose** (4–5 breaks per step, aimed at the riskiest rules: permissions, money, location) and confirm the tests fail. The edit must report that it applied (count 1) before the tests run; restore the file and check it matches exactly.
 - If a test fails, work out whether the test or the code is wrong **before** changing either, and say which.
 - Check speed on the full fake data (`instance/courts.db`) for anything that reads a lot of bookings.
+- **While working, run only the tests for the files touched;** run the full suite once before committing.
+- **Browser checks per step:** read page text (`get_page_text`, `javascript_tool`), at most one screenshot for layout. The full click-through of each role is in the day check.
 - **Browser walkthroughs that log in or change data** run on a copy of the database, served at `127.0.0.1` (not `localhost`), so the login doesn't carry over to the user's normal server. Log out afterwards.
 
 ## 6. Working with the user
 
 - **Hosting limitations:** if something could tie up the single live worker for seconds, or hit another hosting limit, **describe it with measured numbers and let the user decide.** Don't pick a limit yourself. Ordinary bugs just get fixed.
 - **Business-rule choices** not covered by PLAN.md: propose a default, explain it, and flag it in the report so the user can change it.
-- **Work in small steps,** and report after each one: what was built, choices to question, checks run, what's not done.
+- **Work in small steps,** and report after each one: what was built, choices to question, checks run, what's not done. Keep reports short.
+- **Save tokens** (agreed 27 Nov): search for the function needed instead of reading whole files; suggest `/compact` after every 2–3 steps.
 - **Git:** only the `main` branch. Commit after each checked step; **ask before pushing.** The user's own edits are committed separately with `[manual]` in the message, so never mix their uncommitted changes into a commit.
 - Record decisions in PLAN.md as they're made.
