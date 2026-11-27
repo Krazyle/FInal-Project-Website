@@ -239,3 +239,40 @@ Management logic goes next to what it manages: coupons → `coupons.py`, courts 
 
 1. **Cancelling a booking under the shared walk-in account:** only staff can do it, for a booking made by mistake, with a reason. The cash is handed back at the counter and recorded in `cash_refunds`, so revenue stays correct. No credit is given.
 2. **Coupons:** walk-ins under the shared walk-in account **can't** use coupons. Walk-ins booked under their own account can.
+
+## 7. Handoff: where we are (end of Day 5, Fri 27 Nov)
+
+Read this, CLAUDE.md (how code is written) and the sections above (business decisions) before starting Day 6.
+
+### State
+- **Days 1–5 are done.** Backend (Days 1–4) plus every customer page (Day 5). **526 tests pass.** Everything is pushed to GitHub (last commit `51dd956`).
+- **The live site is behind.** On PythonAnywhere: `git pull`, then `python seed.py` (the database structure changed since Day 2), then Reload on the Web tab. The free account must be extended before about **24 Dec**.
+- **Customer pages built on Day 5** (all in `customer.py`, templates in `templates/customer/`): home, location page, availability grid, search, checkout, booking page, My bookings, cancel, Account (profile), Payment methods, Credit and spending. Services added for them: `venues.py`, `customer_bookings.py`, plus `users.py` sign-up/verify/reset functions moved out of `auth.py`.
+- **Design is a plain base,** not final (Day 7). All colours, fonts and sizes are variables in `:root` at the top of `static/css/main.css`. Templates have no inline styles. Shared form pieces are in `templates/macros.html`.
+
+### How we work (the user's preferences)
+- One small step at a time. After each: report what was built, the choices to question, the checks run, and what isn't done; commit; wait for the user's go-ahead ("Start step N").
+- Flag every default choice not already decided here, and record the user's decisions in this file.
+- Ask before pushing. Consult on hosting limitations with measured numbers; don't decide them.
+- Checks for each step: tests with hand-checkable numbers; break the code on purpose (the edit must apply exactly once, the file is restored and compared); a browser walkthrough. Walkthroughs that log in or change data run on a **copy** of the database at **127.0.0.1**, never `localhost`, and log out afterwards.
+- `tests/test_pages_have_no_sql.py` automatically checks every Blueprint file, so the Day 6 staff pages must keep all SQL in services too.
+
+### Day 6 plan: staff pages and dashboards (to confirm with the user before starting)
+The services all exist and are tested; Day 6 is mostly pages. Proposed steps:
+1. **Front desk** (`desk.py`, front desk role, own location only): today's list (`frontdesk.todays_bookings`), check in and undo (`check_in`, `undo_check_in`), walk-in booking with cash (`book_walk_in`, sending `expected_total_cents`), cancelling at their location with the reason and "for the customer / business reason" choice (`cancellations.refund_preview` and `cancel_booking`).
+2. **Dashboard** (manager: own location; admin: all locations): date filter opening on **Last 30 days**; headline figures with the change from the previous period (`revenue`, `utilization`, `customers`, `losses` `compare` functions); Chart.js charts (`over_time`, `utilization.heatmap`, `by_court`, `by_sport`, `channels.report`, `promotions.report`, `trends.report`); admin-only location rankings (`analytics/locations.report`). Charts use the `dataviz` skill.
+3. **Long ranges and downloads:** a loading popup for long ranges; CSV downloads fetched with JavaScript so the page knows when they finish (`export.section_csv`, `bookings_csv`, `filename`). The README note on speed already exists.
+4. **Manager pages:** courts on/off at their location (`courts.turn_off_court` shows `upcoming_bookings` first), local events (`events.*`), location coupons (`coupons.*` with `history`), give credit (`credits.give_staff_credit`), front desk accounts (`users.create_staff_account`, `set_staff_active`, `list_staff`), and finding and cancelling bookings with any refund %.
+5. **Admin pages:** the same for all locations, plus courts and prices (`courts.add_court`, `update_court`, `history`), holidays, and manager accounts. *Optional:* the event form previews the resulting price.
+6. **Day check:** each role's journey in the browser; break checks.
+
+Day 6 is the biggest day; if it runs over, steps 4–5 can share Day 7 with the design work.
+
+### Open items (parked, not forgotten)
+- **Coupon loophole:** a late cancellation still gives the coupon use back (section 2, Coupons).
+- **Retired courts** show as "temporarily closed", because the database can't tell them apart (section 2, Courts).
+- **Fake data:** the no-show rate creeps up over time on the live site, because the seed is generated once.
+- **Speed:** year-long whole-business views take about 4.6 s, and exports about 3.1 s (section 3). Accepted, with the Day 6 popup.
+
+### Day 7
+Pick the design (edit the `:root` variables), free stock photos as WebP, phone testing, final upload, README for graders, the prompt log and the editor's note on manual changes.
