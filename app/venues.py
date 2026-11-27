@@ -75,3 +75,18 @@ def location_details(db, location_id):
     if not courts:
         return None
     return {"location": location, "courts": courts}
+
+
+def search_start_hours(db):
+    """
+    The start times the search form offers: from the earliest opening hour
+    to the last hour before the latest closing time, across the locations
+    shown to customers. Locations that open later or close earlier simply
+    have no free courts at those times.
+    """
+    row = db.execute(
+        "SELECT MIN(open_hour), MAX(close_hour) FROM locations WHERE is_active = 1"
+    ).fetchone()
+    if row[0] is None:
+        return []
+    return list(range(row[0], row[1]))

@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Find a court{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <h1>Find a free court</h1>
+  <p>Pick a time and see every location with a court free then.</p>
+</section>
+
+{# GET, so the results page has its own address that can be shared or bookmarked.
+   "#results" scrolls straight to the answer, which on phones is below the form. #}
+<form class="form search-form card" method="get" action="{{ url_for('customer.search') }}#results">
+  <div class="field">
+    <label for="date">Date</label>
+    <select id="date" name="date">
+      {% for d in days %}
+        <option value="{{ d.isoformat() }}" {% if d.isoformat() == asked.date %}selected{% endif %}>
+          {{ "Today" if d == today else d.strftime("%a") }}, {{ d.strftime("%b") }} {{ d.day }}
+        </option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="start">Start time</label>
+    <select id="start" name="start" required>
+      <option value="" {% if asked.start is none %}selected{% endif %} disabled>Choose a time</option>
+      {% for h in start_hours %}
+        <option value="{{ h }}" {% if h == asked.start %}selected{% endif %}>{{ hour_label(h) }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="hours">How long</label>
+    <select id="hours" name="hours">
+      {% for n in range(1, max_hours + 1) %}
+        <option value="{{ n }}" {% if n == asked.hours %}selected{% endif %}>{{ n }} hour{{ "s" if n > 1 }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="sport">Sport</label>
+    <select id="sport" name="sport">
+      {% for value, label in [("", "Tennis or pickleball"), ("tennis", "Tennis"), ("pickleball", "Pickleball")] %}
+        <option value="{{ value }}" {% if (asked.sport or "") == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <button class="btn btn-primary" type="submit">Search</button>
+</form>
+
+<div id="results">
+{% if error %}
+  <div class="alert alert-error" role="alert">{{ error }}</div>
+{% elif results is not none %}
+  <section aria-labelledby="results-heading">
+    {% set court_count = results | map(attribute="courts") | map("length") | sum %}
+    <h2 id="results-heading">
+      {% if results %}
+        {{ court_count }} court{{ "s" if court_count > 1 }} free at {{ results | length }} location{{ "s" if results | length > 1 }}
+      {% else %}
+        No courts are free then
+      {% endif %}
+    </h2>
+    {% if results %}
+      {% set end = asked.start + asked.hours %}
+      <p class="muted">{{ day.strftime("%a") }}, {{ day.strftime("%b") }} {{ day.day }}, {{ hour_label(asked.start) }} to {{ hour_label(end) }}. Prices are for the whole booking.</p>
+      <ul class="card-grid">
+        {% for loc in results %}
+          <li class="card">
+            <h3><a href="{{ url_for('customer.location', location_id=loc.location_id) }}">{{ loc.location_name }}</a></h3>
+            {% if loc.barangay != loc.location_name %}<p class="muted">{{ loc.barangay }}</p>{% endif %}
+            {% if loc.adjustment %}
+              <p class="hint"><strong>{{ loc.adjustment.name }}</strong>: special prices, already included below.</p>
+            {% endif %}
+            <ul class="result-courts">
+              {% for c in loc.courts %}
+                <li>
+                  <span>{{ c.court.name }} <span class="badge">{{ "Indoor" if c.court.is_indoor else "Outdoor" }}</span></span>
+                  <strong>{{ c.quote.subtotal_cents | peso }}</strong>
+                </li>
+              {% endfor %}
+            </ul>
+            <p><a href="{{ url_for('customer.availability', location_id=loc.location_id, date=asked.date) }}">See the day's grid</a></p>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p>Try another time, a shorter booking, or the other sport.</p>
+    {% endif %}
+  </section>
+{% endif %}
+</div>
+{% endblock %}
