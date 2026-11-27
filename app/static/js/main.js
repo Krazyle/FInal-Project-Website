@@ -11,3 +11,14 @@ document.addEventListener("DOMContentLoaded", () => {
     nav.classList.toggle("is-open", !isOpen);
   });
 });
+
+// Forms marked data-auto-update (checkout's length and coupon) reload the
+// page with the new price as soon as a choice changes, so there's no
+// "Update price" button to press. "change" fires when a dropdown is picked,
+// and for a text box when you press Enter or leave it (not on every key,
+// which would reload the page mid-typing).
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll("form[data-auto-update]").forEach((form) => {
+    form.addEventListener("change", () => form.submit());
+  });
+});

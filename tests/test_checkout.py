@@ -90,6 +90,12 @@ def test_checkout_shows_the_booking_and_price(app):
     assert "GCash •••• 4567" in page and 'name="expected_total_cents" value="100000"' in page
 
 
+def test_length_and_coupon_update_the_price_by_themselves(app):
+    page = html(client_for(app, ANA).get(FRI_6PM_2H))
+    assert 'action="/book#price" data-auto-update' in page        # main.js submits it on change
+    assert 'class="btn btn-secondary no-js-only"' in page         # the button only without JS
+
+
 def test_a_good_coupon_lowers_the_price(db, app):
     add_coupon(db, "SAVE", "percent", 10)
     page = html(client_for(app, ANA).get(FRI_6PM_2H + "&coupon=save"))

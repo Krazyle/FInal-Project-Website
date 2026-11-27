@@ -392,6 +392,9 @@ main.container { padding-top: 24px; padding-bottom: 48px; min-height: 60vh; }
 
 /* --- Checkout and booking pages ----------------------------------------------- */
 
+/* Shown only when JavaScript is off (base.html adds the "js" class when it's on). */
+.js .no-js-only { display: none; }
+
 .page-title { margin-top: 16px; }
 
 /* One column on phones; details and price side by side on wide screens. */

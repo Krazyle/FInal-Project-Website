@@ -24,8 +24,10 @@
          {{ hour_label(asked.start) }} to {{ hour_label(end) }}</p>
       <p><a href="{{ grid_url }}">Pick another time</a></p>
 
-      {# Changing the length or the coupon reloads this page with the new price (GET). #}
-      <form class="form" method="get" action="{{ url_for('customer.checkout') }}">
+      {# Changing the length or the coupon reloads this page with the new price (GET).
+         data-auto-update: main.js does that by itself as soon as a choice changes;
+         without JavaScript, the "Update price" button does it. "#price" scrolls to the result. #}
+      <form class="form" method="get" action="{{ url_for('customer.checkout') }}#price" data-auto-update>
         <input type="hidden" name="court" value="{{ court.id }}">
         <input type="hidden" name="date" value="{{ asked.day.isoformat() }}">
         <input type="hidden" name="start" value="{{ asked.start }}">
@@ -38,12 +40,12 @@
           </select>
         </div>
         {{ ui.field("coupon", "Coupon code (optional)", value=asked.coupon, error=summary.coupon_error,
-                    autocomplete="off") }}
-        <button class="btn btn-secondary" type="submit">Update price</button>
+                    autocomplete="off", hint="Applied when you press Enter or leave the box.") }}
+        <button class="btn btn-secondary no-js-only" type="submit">Update price</button>
       </form>
     </section>
 
-    <section class="card" aria-labelledby="price-heading">
+    <section class="card" id="price" aria-labelledby="price-heading">
       <h2 id="price-heading">Price</h2>
       <dl class="price-list">
         <dt>{{ b.hourly_rate_cents | peso }} × {{ b.hours }} hour{{ "s" if b.hours > 1 }}
