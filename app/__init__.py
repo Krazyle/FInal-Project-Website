@@ -11,12 +11,14 @@ Pages are grouped into blueprints, one per area of the site:
   desk      front desk         (/desk)
   manager   location manager   (/manager)
   admin     business admin     (/admin)
+  dashboard_page  dashboards for managers and the admin (/dashboard)
 """
 from datetime import timedelta
 
 from flask import Flask, render_template, request
 
-from . import admin, auth, config, csrf, customer, db, desk, filters, frontdesk, manager, timeutil
+from . import (admin, auth, config, csrf, customer, dashboard_page, db, desk, filters, frontdesk,
+               manager, timeutil)
 
 
 def create_app():
@@ -28,7 +30,7 @@ def create_app():
     csrf.init_app(app)
     filters.init_app(app)
 
-    for blueprint in (auth.bp, customer.bp, desk.bp, manager.bp, admin.bp):
+    for blueprint in (auth.bp, customer.bp, desk.bp, manager.bp, admin.bp, dashboard_page.bp):
         app.register_blueprint(blueprint)
 
     register_auto_close(app)

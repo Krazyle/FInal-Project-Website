@@ -20,6 +20,24 @@ def long_date(day):
     return f"{day:%A}, {day:%B} {day.day}"
 
 
+def percent(fraction):
+    """0.4213 -> '42.1%'. None (nothing to divide by) -> '–'."""
+    if fraction is None:
+        return "–"
+    return f"{fraction * 100:.1f}%"
+
+
+def signed(number):
+    """A change with its sign: 3.1 -> '+3.1', -2 -> '−2.0', 0 -> '0.0'."""
+    if number > 0:
+        return f"+{number:.1f}"
+    if number < 0:
+        return f"−{abs(number):.1f}"
+    return "0.0"
+
+
 def init_app(app):
     app.jinja_env.filters["peso"] = peso
     app.jinja_env.filters["long_date"] = long_date
+    app.jinja_env.filters["percent"] = percent
+    app.jinja_env.filters["signed"] = signed

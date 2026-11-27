@@ -65,7 +65,7 @@ def test_visitors_are_asked_to_log_in(app):
 
 
 def test_managers_get_a_front_desk_link(app):
-    assert 'href="/desk/"' in html(client_for(app, MGR_ALPHA).get("/manager/"))
+    assert 'href="/desk/"' in html(client_for(app, MGR_ALPHA).get("/dashboard/"))
     assert 'href="/desk/"' not in html(client_for(app, ANA).get("/"))
 
 

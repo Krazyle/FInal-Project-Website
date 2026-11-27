@@ -21,7 +21,12 @@ document.addEventListener("DOMContentLoaded", () => {
 document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll("form[data-auto-update]").forEach((form) => {
     form.addEventListener("change", (event) => {
-      if (!event.target.closest("[data-no-update]")) form.submit();
+      if (event.target.closest("[data-no-update]")) return;
+      // Dashboard: typing a date means a custom range.
+      if (event.target.matches("[data-custom-range]") && form.elements.range) {
+        form.elements.range.value = "custom";
+      }
+      form.submit();
     });
   });
 });

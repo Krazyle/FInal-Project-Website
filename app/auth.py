@@ -28,8 +28,8 @@ bp = Blueprint("auth", __name__)
 ROLE_HOME = {
     "customer": "customer.index",
     "front_desk": "desk.home",
-    "manager": "manager.home",
-    "admin": "admin.home",
+    "manager": "dashboard.home",
+    "admin": "dashboard.home",
 }
 
 

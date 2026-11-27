@@ -96,3 +96,8 @@ def location_name(db, location_id):
     """Any location's name, open or not (for staff pages headed with their location)."""
     row = db.execute("SELECT name FROM locations WHERE id = ?", (location_id,)).fetchone()
     return row["name"] if row else None
+
+
+def all_location_names(db):
+    """Every location, open or closed, by name: the admin dashboard's location picker."""
+    return db.execute("SELECT id, name FROM locations ORDER BY name").fetchall()

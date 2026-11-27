@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Dashboard: {{ scope.name }}{% endblock %}
+
+{# One figure, shown the way its kind needs. #}
+{% macro show(value, kind) -%}
+  {%- if kind == "money" %}{{ value | peso }}{% elif kind == "rate" %}{{ value | percent }}{% else %}{{ "{:,}".format(value) }}{% endif -%}
+{%- endmacro %}
+
+{% block content %}
+<h1 class="page-title">Dashboard: {{ scope.name }}</h1>
+
+{# The filter: a GET form, so any view can be bookmarked. data-auto-update
+   reloads as soon as a choice changes; without JavaScript, press "Show". #}
+<form class="dashboard-filter" method="get" data-auto-update>
+  <div class="field">
+    <label for="range">Dates</label>
+    <select id="range" name="range">
+      {% for key, label in ranges %}
+        <option value="{{ key }}" {% if key == period.key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  {# Picking a date switches the choice above to "Custom range" (main.js). #}
+  <div class="field">
+    <label for="start">From</label>
+    <input id="start" name="start" type="date" value="{{ period.start.isoformat() }}"
+           max="{{ today.isoformat() }}" data-custom-range>
+  </div>
+  <div class="field">
+    <label for="end">To</label>
+    <input id="end" name="end" type="date" value="{{ period.end.isoformat() }}"
+           max="{{ today.isoformat() }}" data-custom-range>
+  </div>
+  {% if scope.choices %}
+    <div class="field">
+      <label for="location">Location</label>
+      <select id="location" name="location">
+        <option value="">All locations</option>
+        {% for loc in scope.choices %}
+          <option value="{{ loc.id }}" {% if loc.id == scope.location_id %}selected{% endif %}>{{ loc.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+  {% endif %}
+  <button class="btn btn-secondary no-js-only" type="submit">Show</button>
+</form>
+
+{% if notice %}
+  <div class="alert alert-info" role="status">{{ notice }}</div>
+{% endif %}
+
+<p class="muted period-note">
+  {{ period.start | long_date }} to {{ period.end | long_date }} ({{ period.days }} day{{ "s" if period.days != 1 }}),
+  compared with the {{ period.days }} day{{ "s" if period.days != 1 }} before:
+  {{ previous.start | long_date }} to {{ previous.end | long_date }}.
+  Figures count bookings by the day they're played.
+</p>
+
+{% for section in sections %}
+  <section class="dashboard-section" aria-labelledby="section-{{ loop.index }}">
+    <h2 id="section-{{ loop.index }}">{{ section.section }}</h2>
+    <ul class="stat-grid">
+      {% for t in section.tiles %}
+        <li class="card stat">
+          <p class="stat-label">{{ t.label }}</p>
+          <p class="stat-value">{{ show(t.current, t.kind) }}</p>
+          <p class="stat-change{% if t.trend %} trend-{{ t.trend }}{% endif %}">
+            {% if t.change is none %}
+              No earlier figure to compare
+            {% else %}
+              {{ t.change | signed }}{{ "%" if t.change_unit == "%" else " points" }}
+              <span class="muted">from {{ show(t.previous, t.kind) }}</span>
+            {% endif %}
+          </p>
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endfor %}
+
+<p class="hint">A rate's change is in percentage points: 42% → 45% is +3 points.
+  Green means better, red worse (for cancellations and no-shows, lower is better).</p>
+{% endblock %}

@@ -462,6 +462,27 @@ main.container { padding-top: 24px; padding-bottom: 48px; min-height: 60vh; }
 .desk-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .status-checked-in { color: var(--color-text); background: var(--color-success-soft); }
 
+/* --- Dashboard ------------------------------------------------------------------- */
+
+/* The filter: stacked on phones, in one row on wider screens. */
+.dashboard-filter { display: grid; gap: 12px; margin-bottom: 8px; }
+@media (min-width: 700px) {
+  .dashboard-filter { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); align-items: end; }
+}
+.period-note { font-size: 0.9rem; }
+.dashboard-section h2 { margin-bottom: 8px; }
+/* Headline figures: 1 column on small phones, 2 on phones, 3 on wider screens. */
+.stat-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px;
+             grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+@media (min-width: 700px) { .stat-grid { grid-template-columns: repeat(3, 1fr); } }
+.stat-change { margin: 0; font-size: 0.9rem; font-weight: 600; }
+.stat-change .muted { font-weight: 400; }
+/* Better or worse than the period before. Colour isn't the only signal:
+   the + or − sign says the same. */
+.trend-good { color: var(--color-primary-dark); }
+.trend-bad  { color: var(--color-error); }
+.trend-flat { color: var(--color-muted); }
+
 /* --- Footer ---------------------------------------------------------------- */
 
 .site-footer {

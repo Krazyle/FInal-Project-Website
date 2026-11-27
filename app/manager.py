@@ -19,4 +19,4 @@ bp = Blueprint("manager", __name__, url_prefix="/manager")
 def home():
     location = venues.location_name(get_db(), g.user["location_id"])
     return render_template("placeholder.html", heading=f"Manager · {location}",
-                           message="Your location's dashboard and management pages are built on Day 4.")
+                           message="Managing your courts, events, coupons and front desk accounts comes in Day 6 step 4.")

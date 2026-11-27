@@ -10,4 +10,4 @@ bp = Blueprint("admin", __name__, url_prefix="/admin")
 @roles_required("admin")
 def home():
     return render_template("placeholder.html", heading="Business admin",
-                           message="The dashboard for all locations and the management pages are built on Day 5.")
+                           message="Managing locations, courts, prices, holidays and accounts comes in Day 6 step 5.")
