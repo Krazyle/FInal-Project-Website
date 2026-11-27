@@ -41,17 +41,31 @@ def bookable_days(now):
     return [first + timedelta(days=n) for n in range((last - first).days + 1)]
 
 
+def short_date(day):
+    """date(2026, 11, 28) -> 'Nov 28'."""
+    return f"{day:%b} {day.day}"
+
+
 def choose_day(text, now):
     """
     The date a visitor asked for (e.g. "2026-11-27" from the page address),
-    or today if it's missing, not a date, or outside the booking window.
+    as (day, notice). If the date can't be shown (not a date, already passed,
+    or beyond the booking window) the day is today, and the notice says why,
+    e.g. an old shared link. No date asked for: today, with no notice.
     """
     first, last = bookable_dates(now)
+    if not text:
+        return first, None
     try:
-        day = date.fromisoformat(text or "")
+        day = date.fromisoformat(text)
     except ValueError:
-        return first
-    return day if first <= day <= last else first
+        return first, "We didn't recognise that date, so here's today."
+    if day < first:
+        return first, f"{short_date(day)} has passed, so here's today."
+    if day > last:
+        return first, (f"Bookings open {config.BOOKING_WINDOW_DAYS} days ahead (up to "
+                       f"{short_date(last)}), so here's today.")
+    return day, None
 
 
 def get_court(db, court_id):

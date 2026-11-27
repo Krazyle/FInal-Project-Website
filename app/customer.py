@@ -35,10 +35,11 @@ SPORTS = ("tennis", "pickleball")
 def availability(location_id):
     """The grid for one day. ?date=YYYY-MM-DD picks the day; ?sport= shows one sport."""
     now = timeutil.now()
-    day = booking.choose_day(request.args.get("date"), now)
+    day, date_notice = booking.choose_day(request.args.get("date"), now)
     grid = booking.day_availability(get_db(), location_id, day, now)
     if grid is None:
         abort(404)
     sport = request.args.get("sport")
     return render_template("customer/availability.html", **grid, today=now.date(),
+                           date_notice=date_notice,
                            sport=sport if sport in SPORTS else None, hour_label=hour_label)

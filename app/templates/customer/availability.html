@@ -5,6 +5,10 @@
 <p class="back-link"><a href="{{ url_for('customer.location', location_id=location.id) }}">← {{ location.name }}</a></p>
 <h1>{{ location.name }}: availability</h1>
 
+{% if date_notice %}
+  <div class="alert alert-info" role="status">{{ date_notice }}</div>
+{% endif %}
+
 {# Dates that can be booked, as links. On phones the row scrolls sideways. #}
 <nav class="day-picker" aria-label="Choose a date">
   <ul>

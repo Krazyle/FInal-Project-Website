@@ -59,14 +59,17 @@ def test_bookable_days_are_today_to_14_days_ahead(db):
 
 
 @pytest.mark.parametrize("text, expected", [
-    ("2026-11-27", FRI),
-    ("2026-12-10", LAST_DAY),
-    ("2026-12-11", THU),          # beyond the window: back to today
-    ("2026-11-25", THU),          # yesterday
-    ("not-a-date", THU),
-    (None, THU),
+    (None, (THU, None)),                                   # nothing asked for: today, quietly
+    ("", (THU, None)),
+    ("2026-11-26", (THU, None)),
+    ("2026-11-27", (FRI, None)),
+    ("2026-12-10", (LAST_DAY, None)),
+    ("2026-11-25", (THU, "Nov 25 has passed, so here's today.")),
+    ("2026-12-11", (THU, "Bookings open 14 days ahead (up to Dec 10), so here's today.")),
+    ("2026-13-45", (THU, "We didn't recognise that date, so here's today.")),
+    ("not-a-date", (THU, "We didn't recognise that date, so here's today.")),
 ])
-def test_choose_day(text, expected):
+def test_choose_day_says_when_it_replaced_the_date(text, expected):
     assert booking.choose_day(text, NOW) == expected
 
 
@@ -104,6 +107,17 @@ def test_date_picker_lists_the_15_bookable_days(client):
     html = client.get("/locations/1/availability").get_data(as_text=True)
     assert html.count('date=2026-') == 15 + 3      # 15 days + the 3 sport tabs keep the date
     assert "date=2026-12-11" not in html
+
+
+def test_an_old_link_shows_today_with_a_notice(client):
+    html = client.get("/locations/1/availability?date=2026-11-25").get_data(as_text=True)
+    assert "Nov 25 has passed, so here&#39;s today." in html       # Jinja escapes the apostrophe
+    assert "Thursday, November 26" in html
+
+
+def test_no_notice_on_a_normal_visit(client):
+    for url in ("/locations/1/availability", "/locations/1/availability?date=2026-11-27"):
+        assert 'class="alert alert-info" role="status"' not in client.get(url).get_data(as_text=True)
 
 
 def test_unknown_location_is_a_404(client):
