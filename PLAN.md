@@ -71,6 +71,7 @@ A class project: a booking website for a tennis and pickleball business with 10 
 - **Front desk** can't change the %: the reason they pick decides it.
 - **When a manager or admin overrides the rule,** the credit note records it, e.g. "set by the manager (rule: 50%)".
 - **Customers still see a turned-off court**, marked "Temporarily closed" (so they know it exists), but not the reason staff gave. It can't be booked. A location whose courts are all off is shown as temporarily closed.
+  - *Known limitation (decided 27 Nov):* the database can't tell "off for repairs" from "retired for good" (e.g. the old court after a sport change), so a retired court would also show as temporarily closed. No court in the fake data is retired. A real fix would be a `retired` flag that hides it from customers but keeps it in the statistics.
 - **Turning a court off** (managers at their own location, or the admin) cancels every booking on it that hasn't started yet, as a business cancellation with a 100% refund. Games in progress are left to finish. Court prices stay admin-only.
 
 **Credits**
