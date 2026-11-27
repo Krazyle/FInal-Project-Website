@@ -12,17 +12,15 @@ check runs on the SERVER for every request. Hiding a menu link is not
 security; this is.
 """
 import functools
-import sqlite3
 
 from flask import (Blueprint, abort, flash, g, redirect, render_template,
                    request, session, url_for)
-from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.security import check_password_hash
 
-from . import config, timeutil, verification
+from . import config, timeutil, users, verification
 from .db import get_db
-from .timeutil import format_ts
-from .users import (EMAIL_PATTERN, PHONE_PATTERN, find_user, is_verified,
-                    normalize_email, normalize_phone)
+from .errors import AccountError
+from .users import VERIFIED_COLUMN, find_user, is_verified, normalize_email, normalize_phone
 
 bp = Blueprint("auth", __name__)
 
@@ -33,7 +31,6 @@ ROLE_HOME = {
     "manager": "manager.home",
     "admin": "admin.home",
 }
-VERIFIED_COLUMN = {"email": "email_verified_at", "sms": "phone_verified_at"}
 
 
 # --- Helpers (finding users and cleaning input live in users.py) -----------
@@ -64,9 +61,7 @@ def load_logged_in_user():
     g.user = None
     user_id = session.get("user_id")
     if user_id is not None:
-        g.user = get_db().execute(
-            "SELECT * FROM users WHERE id = ? AND is_active = 1", (user_id,)
-        ).fetchone()
+        g.user = users.get_active_user(get_db(), user_id)
         if g.user is None:      # account removed or turned off: log them out
             session.clear()
 
@@ -116,45 +111,22 @@ def signup():
         return redirect(home_url(g.user))
     errors = {}
     if request.method == "POST":
-        full_name = request.form.get("full_name", "").strip()
+        full_name = request.form.get("full_name", "")
         email = normalize_email(request.form.get("email"))
         phone = normalize_phone(request.form.get("phone"))
         password = request.form.get("password", "")
         db = get_db()
 
-        if not full_name:
-            errors["full_name"] = "Please enter your name."
-        if not email and not phone:
-            errors["email"] = "Enter an email, a mobile number, or both."
-        if email and not EMAIL_PATTERN.fullmatch(email):
-            errors["email"] = "That email doesn't look right."
-        elif email and db.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
-            errors["email"] = "An account with this email already exists."
-        if phone and not PHONE_PATTERN.fullmatch(phone):
-            errors["phone"] = "Use an 11-digit mobile number, like 0917 123 4567."
-        elif phone and db.execute("SELECT 1 FROM users WHERE phone = ?", (phone,)).fetchone():
-            errors["phone"] = "An account with this number already exists."
-        if len(password) < config.MIN_PASSWORD_LENGTH:
-            errors["password"] = "Please enter a password."
-
+        errors = users.signup_errors(db, full_name, email, phone, password)
         if not errors:
             try:
-                cur = db.execute(
-                    """INSERT INTO users (email, phone, password_hash, full_name, role, created_at)
-                       VALUES (?, ?, ?, ?, 'customer', ?)""",
-                    (email, phone, generate_password_hash(password), full_name,
-                     format_ts(timeutil.now())),
-                )
-            except sqlite3.IntegrityError:
-                # someone registered the same email/phone a moment ago
-                errors["email"] = "An account with these details already exists."
+                user_id, channel, destination = users.create_customer(
+                    db, full_name, email, phone, password, timeutil.now())
+            except AccountError as e:
+                errors["email"] = str(e)      # someone registered the same details a moment ago
             else:
-                channel, destination = ("email", email) if email else ("sms", phone)
-                verification.send_code(db, cur.lastrowid, channel, destination,
-                                       verification.PURPOSE_FOR_CHANNEL[channel])
-                db.commit()
                 session.clear()             # fresh session for the new login
-                session["user_id"] = cur.lastrowid
+                session["user_id"] = user_id
                 flash(f"Account created. We sent a 6-digit code to "
                       f"{verification.mask(destination)}.", "success")
                 return redirect(url_for("auth.verify", channel=channel,
@@ -214,22 +186,15 @@ def verify():
         return redirect(next_url or home_url(user))
 
     db = get_db()
-    purpose = verification.PURPOSE_FOR_CHANNEL[channel]
     error = None
     if request.method == "POST":
         if request.form.get("action") == "resend":
-            verification.send_code(db, user["id"], channel, destination, purpose)
-            db.commit()
+            users.resend_code(db, user, channel)
             flash(f"We sent a new code to {verification.mask(destination)}.", "success")
             return redirect(url_for("auth.verify", channel=channel, next=next_url))
 
-        result = verification.use_code(db, user["id"], purpose, request.form.get("code"))
+        result = users.verify_contact(db, user, channel, request.form.get("code"), timeutil.now())
         if result == "ok":
-            # `column` comes from VERIFIED_COLUMN above, never from the visitor,
-            # so putting it into the SQL text is safe.
-            db.execute(f"UPDATE users SET {column} = ? WHERE id = ?",
-                       (format_ts(timeutil.now()), user["id"]))
-            db.commit()
             flash("Verified! You can now book courts.", "success")
             return redirect(next_url or home_url(user))
         error = ("That code is incorrect." if result == "wrong"
@@ -246,18 +211,9 @@ def forgot_password():
     error = None
     if request.method == "POST":
         identifier = request.form.get("identifier", "").strip()
-        channel = "email" if "@" in identifier else "sms"
-        destination = normalize_email(identifier) if channel == "email" else normalize_phone(identifier)
-        if not destination:
+        if not users.request_password_reset(get_db(), identifier):
             error = "Enter the email or mobile number on your account."
         else:
-            db = get_db()
-            user = find_user(db, identifier)
-            can_reset = user is not None and user["password_hash"] is not None and user["is_active"]
-            # Recorded either way; user_id stays empty for unknown accounts.
-            verification.send_code(db, user["id"] if can_reset else None,
-                                   channel, destination, "password_reset")
-            db.commit()
             # Kept in the session, not the URL, so it doesn't end up in browser history.
             session["reset_identifier"] = identifier
             # Same message whether or not the account exists.
@@ -279,14 +235,7 @@ def reset_password():
         elif password != request.form.get("confirm_password", ""):
             error = "The two passwords don't match."
         else:
-            db = get_db()
-            user = find_user(db, identifier)
-            result = (verification.use_code(db, user["id"], "password_reset", request.form.get("code"))
-                      if user else "wrong")
-            if result == "ok":
-                db.execute("UPDATE users SET password_hash = ? WHERE id = ?",
-                           (generate_password_hash(password), user["id"]))
-                db.commit()
+            if users.reset_password(get_db(), identifier, request.form.get("code"), password) == "ok":
                 session.pop("reset_identifier", None)
                 flash("Password changed. You can log in with it now.", "success")
                 return redirect(url_for("auth.login"))

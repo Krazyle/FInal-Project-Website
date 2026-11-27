@@ -90,3 +90,9 @@ def search_start_hours(db):
     if row[0] is None:
         return []
     return list(range(row[0], row[1]))
+
+
+def location_name(db, location_id):
+    """Any location's name, open or not (for staff pages headed with their location)."""
+    row = db.execute("SELECT name FROM locations WHERE id = ?", (location_id,)).fetchone()
+    return row["name"] if row else None

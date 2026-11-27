@@ -25,6 +25,7 @@ Profile changes (any logged-in person, on their own account):
 """
 import re
 import secrets
+import sqlite3
 
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -77,6 +78,11 @@ def get_user(db, user_id):
     return db.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
 
 
+def get_active_user(db, user_id):
+    """The logged-in user's row, or None if the account was removed or turned off."""
+    return db.execute("SELECT * FROM users WHERE id = ? AND is_active = 1", (user_id,)).fetchone()
+
+
 def _check_email(db, email, exclude_user_id=None):
     if not email or not EMAIL_PATTERN.fullmatch(email):
         raise AccountError("Enter a valid email address.")
@@ -93,6 +99,116 @@ def _check_phone(db, phone, exclude_user_id=None):
                        (phone, exclude_user_id)).fetchone()
     if taken:
         raise AccountError("An account with this mobile number already exists.")
+
+
+# --- Signing up, verifying, resetting a password (the account pages in auth.py) -----------
+
+VERIFIED_COLUMN = {"email": "email_verified_at", "sms": "phone_verified_at"}
+
+
+def signup_errors(db, full_name, email, phone, password):
+    """
+    Check a sign-up form. Returns {field: message} for every problem, so the
+    page can show each message next to its field (empty dict = all fine).
+    email and phone must already be normalized.
+    """
+    errors = {}
+    if not (full_name or "").strip():
+        errors["full_name"] = "Please enter your name."
+    if not email and not phone:
+        errors["email"] = "Enter an email, a mobile number, or both."
+    if email and not EMAIL_PATTERN.fullmatch(email):
+        errors["email"] = "That email doesn't look right."
+    elif email and db.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
+        errors["email"] = "An account with this email already exists."
+    if phone and not PHONE_PATTERN.fullmatch(phone):
+        errors["phone"] = "Use an 11-digit mobile number, like 0917 123 4567."
+    elif phone and db.execute("SELECT 1 FROM users WHERE phone = ?", (phone,)).fetchone():
+        errors["phone"] = "An account with this number already exists."
+    if len(password or "") < config.MIN_PASSWORD_LENGTH:
+        errors["password"] = "Please enter a password."
+    return errors
+
+
+def create_customer(db, full_name, email, phone, password, now):
+    """
+    Create an unverified customer account and "send" a code to its email
+    (or phone if there's no email). Call signup_errors() first.
+    Returns (user_id, channel, destination). Raises AccountError if the same
+    email/phone was registered a moment ago by someone else.
+    """
+    channel, destination = ("email", email) if email else ("sms", phone)
+    try:
+        with write_transaction(db):
+            cur = db.execute(
+                """INSERT INTO users (email, phone, password_hash, full_name, role, created_at)
+                   VALUES (?, ?, ?, ?, 'customer', ?)""",
+                (email, phone, generate_password_hash(password), full_name.strip(), format_ts(now)),
+            )
+            verification.send_code(db, cur.lastrowid, channel, destination,
+                                   verification.PURPOSE_FOR_CHANNEL[channel])
+    except sqlite3.IntegrityError:
+        raise AccountError("An account with these details already exists.") from None
+    return cur.lastrowid, channel, destination
+
+
+def resend_code(db, user, channel):
+    """Send a new verification code to the user's email ('email') or phone ('sms')."""
+    destination = user["email"] if channel == "email" else user["phone"]
+    with write_transaction(db):
+        verification.send_code(db, user["id"], channel, destination,
+                               verification.PURPOSE_FOR_CHANNEL[channel])
+    return destination
+
+
+def verify_contact(db, user, channel, code, now):
+    """
+    Check a verification code; on success mark that contact verified.
+    Returns "ok", "wrong" or "expired" (see verification.use_code).
+    """
+    with write_transaction(db):
+        result = verification.use_code(db, user["id"], verification.PURPOSE_FOR_CHANNEL[channel], code)
+        if result == "ok":
+            # The column comes from VERIFIED_COLUMN, never from the visitor.
+            db.execute(f"UPDATE users SET {VERIFIED_COLUMN[channel]} = ? WHERE id = ?",
+                       (format_ts(now), user["id"]))
+    return result
+
+
+def request_password_reset(db, identifier):
+    """
+    "Forgot password": record a code for the account with this email/phone.
+    It's recorded even for unknown accounts (user_id empty), and the page
+    shows the same message either way, so it doesn't reveal who has an account.
+    Returns False if nothing usable was typed.
+    """
+    identifier = (identifier or "").strip()
+    channel = "email" if "@" in identifier else "sms"
+    destination = normalize_email(identifier) if channel == "email" else normalize_phone(identifier)
+    if not destination:
+        return False
+    with write_transaction(db):
+        user = find_user(db, identifier)
+        can_reset = user is not None and user["password_hash"] is not None and user["is_active"]
+        verification.send_code(db, user["id"] if can_reset else None, channel, destination,
+                               "password_reset")
+    return True
+
+
+def reset_password(db, identifier, code, new_password):
+    """
+    Set a new password with a "forgot password" code. Returns "ok", or
+    "wrong" for a wrong/expired code or unknown account (one answer for all,
+    so it doesn't reveal which accounts exist).
+    """
+    with write_transaction(db):
+        user = find_user(db, identifier)
+        result = (verification.use_code(db, user["id"], "password_reset", code) if user else "wrong")
+        if result != "ok":
+            return "wrong"
+        db.execute("UPDATE users SET password_hash = ? WHERE id = ?",
+                   (generate_password_hash(new_password), user["id"]))
+    return "ok"
 
 
 # --- Staff accounts --------------------------------------------------------------------
