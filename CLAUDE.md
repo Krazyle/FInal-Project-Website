@@ -13,7 +13,7 @@ services: booking, cancellations, frontdesk, coupons, credits, payments,
 shared helpers: pricing, timeutil, errors, filters, db, config
 ```
 
-- **Pages are thin.** A page reads the form, calls ONE service function, and passes the result to a template. No SQL, no business rules, no money maths in pages or templates.
+- **Pages are thin.** A page reads the form or address, calls service functions, and passes the results to a template. Pages contain no logic of their own: no SQL, no business rules, no money maths in pages or templates.
 - **Services never import pages** (no `flask.request`, `g`, `session` in services). The caller passes in what they need, e.g. `user`, `now`.
 - **No loops.** If two modules need the same thing, it moves DOWN into a shared module. It never goes sideways into each other. (Example: `errors.py` exists because `booking.py` and `coupons.py` both needed the error classes.)
 - **`app/analytics/` has its own stricter layers** (see PLAN.md, "Analytics code layout"): `periods` → `common` → topic files (never import each other) → `export`. `tests/analytics/test_layers.py` enforces this. When adding an analytics file, its imports must pass that test.
