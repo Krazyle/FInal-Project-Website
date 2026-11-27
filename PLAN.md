@@ -58,6 +58,7 @@ A class project: a booking website for a tennis and pickleball business with 10 
 - 24+ hours before the start: 100% back as credit.
 - Less than 24 hours before: 50% back as credit.
 - After the start: can't cancel.
+- **No surprise refunds** (decided 27 Nov): the cancel page shows the refund first, and sends it along with "Yes, cancel it". If it changed in between (e.g. the 24-hour mark passed), the cancellation is refused and the new amount shown to confirm, the same as checkout's price guard.
 
 **Staff cancellations:** front desk and managers can cancel at their own location, and the admin anywhere, always with a written reason. Staff must also choose **why** they're cancelling, and every cancellation records it (`bookings.cancel_source`) along with the % refunded (`bookings.refund_percent`):
 
