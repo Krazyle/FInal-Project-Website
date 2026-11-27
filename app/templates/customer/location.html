@@ -8,6 +8,9 @@
   <h1>{{ location.name }}</h1>
   <p>{{ location.address }}, {{ location.barangay }}, Makati</p>
   <p>Open {{ hour_label(location.open_hour) }} to {{ hour_label(location.close_hour) }}, every day</p>
+  {% if courts | selectattr("is_active") | list %}
+    <p><a class="btn btn-primary" href="{{ url_for('customer.availability', location_id=location.id) }}">See availability</a></p>
+  {% endif %}
 </section>
 
 {# Space for the location's photo (Day 7). #}

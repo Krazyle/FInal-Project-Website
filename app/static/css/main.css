@@ -204,6 +204,7 @@ main.container { padding-top: 24px; padding-bottom: 48px; min-height: 60vh; }
   background: var(--color-info-soft);
 }
 .alert-success { background: var(--color-success-soft); }
+.alert-info    { background: var(--color-info-soft); }
 .alert-error   { background: var(--color-error-soft); border-color: var(--color-error-border); color: var(--color-error); }
 
 .banner {
@@ -294,6 +295,83 @@ main.container { padding-top: 24px; padding-bottom: 48px; min-height: 60vh; }
 }
 .price-list dt { color: var(--color-muted); }
 .price-list dd { margin: 0; font-weight: 600; text-align: right; }
+
+/* --- Availability page ------------------------------------------------------ */
+
+/* Date picker: one row of dates that scrolls sideways on phones. */
+.day-picker ul {
+  display: flex;
+  gap: 8px;
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 4px 0 8px;
+  overflow-x: auto;
+}
+.day-picker a {
+  display: grid;
+  min-width: 64px;
+  min-height: var(--tap);
+  padding: 6px 8px;
+  text-align: center;
+  text-decoration: none;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+.day-picker a[aria-current] {
+  color: var(--color-on-primary);
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+.day-name { font-size: 0.8rem; }
+.day-date { font-weight: 600; white-space: nowrap; }
+
+/* Sport filter. */
+.filter-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.filter-tabs a {
+  padding: 6px 14px;
+  text-decoration: none;
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+}
+.filter-tabs a[aria-current] {
+  color: var(--color-primary-dark);
+  background: var(--color-primary-soft);
+  border-color: var(--color-primary);
+}
+
+.grid-heading { margin-top: 16px; }
+
+/* The grid scrolls sideways inside its own box; the time column stays put. */
+.grid-scroll {
+  overflow-x: auto;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+.availability { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+.availability th, .availability td {
+  padding: 8px 10px;
+  text-align: center;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--color-border);
+}
+.availability thead th { vertical-align: bottom; }
+.availability th[scope="row"], .availability thead th:first-child {
+  position: sticky;
+  left: 0;
+  text-align: left;
+  background: var(--color-surface);
+  border-right: 1px solid var(--color-border);
+}
+.court-price { display: block; font-weight: 400; color: var(--color-muted); }
+
+.slot-free        { color: var(--color-primary-dark); background: var(--color-primary-soft); font-weight: 600; }
+.slot-booked      { color: var(--color-muted); }
+.slot-unavailable { color: var(--color-muted); background: var(--color-bg); }
+.grid-legend { margin-top: 8px; font-size: 0.9rem; }
 
 /* --- Footer ---------------------------------------------------------------- */
 

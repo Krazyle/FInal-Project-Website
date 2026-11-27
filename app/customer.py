@@ -6,9 +6,9 @@ needs a verified login.
 Pages are thin (CLAUDE.md rule 1): each one calls a service function and
 hands the result to a template. No SQL here.
 """
-from flask import Blueprint, abort, render_template
+from flask import Blueprint, abort, render_template, request
 
-from . import venues
+from . import booking, timeutil, venues
 from .booking import hour_label
 from .db import get_db
 
@@ -26,3 +26,19 @@ def location(location_id):
     if details is None:
         abort(404)
     return render_template("customer/location.html", **details, hour_label=hour_label)
+
+
+SPORTS = ("tennis", "pickleball")
+
+
+@bp.route("/locations/<int:location_id>/availability")
+def availability(location_id):
+    """The grid for one day. ?date=YYYY-MM-DD picks the day; ?sport= shows one sport."""
+    now = timeutil.now()
+    day = booking.choose_day(request.args.get("date"), now)
+    grid = booking.day_availability(get_db(), location_id, day, now)
+    if grid is None:
+        abort(404)
+    sport = request.args.get("sport")
+    return render_template("customer/availability.html", **grid, today=now.date(),
+                           sport=sport if sport in SPORTS else None, hour_label=hour_label)

@@ -12,7 +12,7 @@ gives the same answer whenever it runs.
 Sections: availability and prices (step 1), rule checks (step 1),
 creating a booking (step 2). Cancelling is in cancellations.py.
 """
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 
 from . import config, coupons, credits, payments, pricing, venues
 from .db import write_transaction
@@ -33,6 +33,25 @@ def bookable_dates(now):
     """First and last date customers can book online: today to 14 days ahead."""
     today = now.date()
     return today, today + timedelta(days=config.BOOKING_WINDOW_DAYS)
+
+
+def bookable_days(now):
+    """Every date from bookable_dates(), in order: the grid's date picker."""
+    first, last = bookable_dates(now)
+    return [first + timedelta(days=n) for n in range((last - first).days + 1)]
+
+
+def choose_day(text, now):
+    """
+    The date a visitor asked for (e.g. "2026-11-27" from the page address),
+    or today if it's missing, not a date, or outside the booking window.
+    """
+    first, last = bookable_dates(now)
+    try:
+        day = date.fromisoformat(text or "")
+    except ValueError:
+        return first
+    return day if first <= day <= last else first
 
 
 def get_court(db, court_id):
@@ -121,17 +140,21 @@ def _quote_with(court, day, hours, adjustment):
 
 def day_availability(db, location_id, day, now):
     """
-    Every active court at a location, with each opening hour marked:
+    Every court that can be booked at a location, with its price per hour
+    on `day` (holiday/event already applied) and each opening hour marked:
       "free"         can be booked
       "booked"       someone has it
       "unavailable"  already started, or the date can't be booked online
-    Returns None if the location doesn't exist or is closed.
+    Also the names of the location's temporarily closed courts, so the page
+    can mention them, and the dates that can be picked (bookable_days). Returns None if the location doesn't exist or is closed.
     """
     location = venues.get_location(db, location_id)
     if location is None:
         return None
 
     courts = venues.bookable_courts(db, location_id)
+    closed = [c["name"] for c in venues.all_courts(db, location_id) if not c["is_active"]]
+    adjustment = pricing.get_adjustment(db, location_id, day.isoformat())
     # One query for all of the day's bookings at this location, rather
     # than one query per court.
     rows = db.execute(
@@ -160,11 +183,11 @@ def day_availability(db, location_id, day, now):
             else:
                 status = "free"
             slots.append({"hour": hour, "status": status})
-        grid.append({"court": court, "slots": slots})
+        price = _quote_with(court, day, 1, adjustment)["subtotal_cents"]
+        grid.append({"court": court, "hour_price_cents": price, "slots": slots})
 
-    adjustment = pricing.get_adjustment(db, location_id, day.isoformat())
-    return {"location": location, "day": day, "hours": hours, "courts": grid,
-            "adjustment": adjustment}
+    return {"location": location, "day": day, "days": bookable_days(now), "hours": hours,
+            "courts": grid, "closed_courts": closed, "adjustment": adjustment}
 
 
 # --- Search across all locations -----------------------------------------------------

@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}{{ location.name }}: availability{% endblock %}
+
+{% block content %}
+<p class="back-link"><a href="{{ url_for('customer.location', location_id=location.id) }}">← {{ location.name }}</a></p>
+<h1>{{ location.name }}: availability</h1>
+
+{# Dates that can be booked, as links. On phones the row scrolls sideways. #}
+<nav class="day-picker" aria-label="Choose a date">
+  <ul>
+    {% for d in days %}
+      <li>
+        <a href="{{ url_for('customer.availability', location_id=location.id, date=d.isoformat(), sport=sport) }}"
+           {% if d == day %}aria-current="date"{% endif %}>
+          <span class="day-name">{{ "Today" if d == today else d.strftime("%a") }}</span>
+          <span class="day-date">{{ d.strftime("%b") }} {{ d.day }}</span>
+        </a>
+      </li>
+    {% endfor %}
+  </ul>
+</nav>
+
+{# Sport filter, only when the location has both sports. #}
+{% set sports_here = courts | map(attribute="court.sport") | unique | list %}
+{% if sports_here | length > 1 %}
+  <nav class="filter-tabs" aria-label="Sport">
+    {% for value, label in [(None, "All courts"), ("tennis", "Tennis"), ("pickleball", "Pickleball")] %}
+      <a href="{{ url_for('customer.availability', location_id=location.id, date=day.isoformat(), sport=value) }}"
+         {% if sport == value %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+{% endif %}
+
+<h2 class="grid-heading">{{ day.strftime("%A") }}, {{ day.strftime("%B") }} {{ day.day }}</h2>
+
+{% if adjustment %}
+  <div class="alert alert-info" role="note">
+    <strong>{{ adjustment.name }}</strong>: special prices on this day. The prices below already include them.
+  </div>
+{% endif %}
+
+{% set shown = courts | selectattr("court.sport", "equalto", sport) | list if sport else courts %}
+{% if shown %}
+  <div class="grid-scroll" tabindex="0" aria-label="Court availability, scrolls sideways">
+    <table class="availability">
+      <thead>
+        <tr>
+          <th scope="col">Time</th>
+          {% for row in shown %}
+            <th scope="col">
+              {{ row.court.name }}
+              <span class="court-price">{{ row.hour_price_cents | peso }}/hr</span>
+            </th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for hour in hours %}
+          {% set i = loop.index0 %}
+          <tr>
+            <th scope="row">{{ hour_label(hour) }}</th>
+            {% for row in shown %}
+              {% set status = row.slots[i].status %}
+              <td class="slot slot-{{ status }}">
+                {{ {"free": "Free", "booked": "Booked", "unavailable": "–"}[status] }}
+              </td>
+            {% endfor %}
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted grid-legend">Each row is one hour, starting at the time shown. “–” means the time has passed.</p>
+{% else %}
+  <p>There are no open courts for this sport here right now.</p>
+{% endif %}
+
+{% if closed_courts %}
+  <p class="muted">Temporarily closed: {{ closed_courts | join(", ") }}.</p>
+{% endif %}
+{% endblock %}
