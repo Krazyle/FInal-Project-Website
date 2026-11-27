@@ -444,6 +444,24 @@ main.container { padding-top: 24px; padding-bottom: 48px; min-height: 60vh; }
 .stat-value { margin: 4px 0; font-size: 1.5rem; font-weight: 700; }
 .amount-in  { color: var(--color-primary-dark); }
 
+/* --- Front desk ------------------------------------------------------------------ */
+
+.desk-location { margin: 16px 0 8px; }
+/* Each booking: buttons under the details on phones, on the right on wider screens. */
+.desk-list { list-style: none; margin: 0; padding: 0; background: var(--color-surface);
+             border: 1px solid var(--color-border); border-radius: var(--radius); }
+.desk-booking { display: grid; gap: 8px; padding: 12px 16px; }
+@media (min-width: 600px) {
+  .desk-booking { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+}
+.desk-booking + .desk-booking { border-top: 1px solid var(--color-border); }
+.desk-booking p { margin: 0 0 4px; }
+.desk-booking-time { font-weight: 600; }
+.desk-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.desk-badges:empty { display: none; }
+.desk-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.status-checked-in { color: var(--color-text); background: var(--color-success-soft); }
+
 /* --- Footer ---------------------------------------------------------------- */
 
 .site-footer {

@@ -68,6 +68,23 @@ def choose_day(text, now):
     return day, None
 
 
+# When a booking ends, as text like '2026-11-26 12:00:00'. Compared with
+# format_ts(now) as text: this format sorts in time order.
+ENDS_AT_SQL = "(booking_date || ' ' || printf('%02d:00:00', end_hour))"
+
+
+def latest_start(now, at_counter=False):
+    """
+    A slot can be sold only if it starts AFTER this moment. Online, a slot
+    must start in the future. At the counter, the hour that is already under
+    way can still be sold (someone walking in at 10:05 can take the 10-11
+    slot), but not an hour that has fully passed. Used by the booking check
+    and by the availability grids, so a grid never offers a slot the
+    booking check would refuse.
+    """
+    return now - timedelta(hours=1) if at_counter else now
+
+
 def get_court(db, court_id):
     """A court plus the location details the rules need, or None."""
     return db.execute(
@@ -152,7 +169,7 @@ def _quote_with(court, day, hours, adjustment):
 
 # --- Availability grid (one location, one day) ---------------------------------
 
-def day_availability(db, location_id, day, now):
+def day_availability(db, location_id, day, now, at_counter=False):
     """
     Every court that can be booked at a location, with its price per hour
     on `day` (holiday/event already applied) and each opening hour marked:
@@ -160,7 +177,10 @@ def day_availability(db, location_id, day, now):
       "booked"       someone has it
       "unavailable"  already started, or the date can't be booked online
     Also the names of the location's temporarily closed courts, so the page
-    can mention them, and the dates that can be picked (bookable_days). Returns None if the location doesn't exist or is closed.
+    can mention them, and the dates that can be picked (bookable_days).
+    Returns None if the location doesn't exist or is closed.
+    at_counter=True is the front desk's walk-in grid: the hour under way
+    is still free if nobody has it (see latest_start).
     """
     location = venues.get_location(db, location_id)
     if location is None:
@@ -184,6 +204,7 @@ def day_availability(db, location_id, day, now):
 
     first, last = bookable_dates(now)
     date_ok = first <= day <= last
+    cutoff = latest_start(now, at_counter)
     hours = list(range(location["open_hour"], location["close_hour"]))
 
     grid = []
@@ -192,7 +213,7 @@ def day_availability(db, location_id, day, now):
         for hour in hours:
             if (court["id"], hour) in booked:
                 status = "booked"
-            elif not date_ok or datetime.combine(day, time(hour)) <= now:
+            elif not date_ok or datetime.combine(day, time(hour)) <= cutoff:
                 status = "unavailable"
             else:
                 status = "free"
@@ -269,12 +290,7 @@ def _check_time_request(day, start_hour, hours, now, at_counter=False):
         raise BookingError("That date has already passed.")
     if day > last:
         raise BookingError(f"You can book up to {config.BOOKING_WINDOW_DAYS} days ahead.")
-    start = datetime.combine(day, time(start_hour))
-    # Online, a slot must start in the future. At the counter, the hour that
-    # is already under way can still be sold (someone walking in at 10:05
-    # can take the 10–11 slot), but not an hour that has fully passed.
-    latest_start = now - timedelta(hours=1) if at_counter else now
-    if start <= latest_start:
+    if datetime.combine(day, time(start_hour)) <= latest_start(now, at_counter):
         raise BookingError("That time has already started or passed.")
 
 
@@ -314,15 +330,13 @@ def check_booking_allowed(db, user, court_id, day, start_hour, hours, now, at_co
 
 
 def _check_customer_limits(db, user_id, court_id, day, start_hour, end_hour, now):
-    # 1. At most MAX_UPCOMING_BOOKINGS bookings that haven't ended yet.
-    #    A booking's end is "date + end hour"; written as text like
-    #    '2026-11-26 12:00:00' it can be compared to now as text, because
-    #    this format sorts in time order.
+    # 1. At most MAX_UPCOMING_BOOKINGS bookings that haven't ended yet
+    #    (ENDS_AT_SQL is fixed text from this file, not user input).
     upcoming = db.execute(
-        """
+        f"""
         SELECT COUNT(*) FROM bookings
         WHERE user_id = ? AND status = 'confirmed'
-          AND booking_date || ' ' || printf('%02d:00:00', end_hour) > ?
+          AND {ENDS_AT_SQL} > ?
         """,
         (user_id, format_ts(now)),
     ).fetchone()[0]

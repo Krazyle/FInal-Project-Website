@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Front desk: walk-in booking{% endblock %}
+
+{% block content %}
+<p class="back-link"><a href="{{ url_for('desk.walk_in_grid') }}">← Today's courts</a></p>
+<h1 class="page-title">Walk-in booking</h1>
+
+{% if error %}
+  <div class="alert alert-error" role="alert">{{ error }}</div>
+{% endif %}
+
+{% if asked.court_id is not none and asked.start is not none %}
+{# One form for everything. "Update price" (or any change, with JavaScript on)
+   shows the price again; "Book" books it. POST, so the customer's details
+   never go in the page address. #}
+<form class="form checkout" method="post" action="{{ url_for('desk.walk_in') }}" data-auto-update>
+  {{ ui.csrf() }}
+  <input type="hidden" name="court" value="{{ asked.court_id }}">
+  <input type="hidden" name="start" value="{{ asked.start }}">
+
+  <section class="card" aria-labelledby="what-heading">
+    {% if summary %}
+      <h2 id="what-heading">{{ summary.court.name }}</h2>
+      <p class="muted">{{ summary.court.sport | capitalize }}, {{ "indoor" if summary.court.is_indoor else "outdoor" }}</p>
+    {% else %}
+      <h2 id="what-heading">Today</h2>
+    {% endif %}
+    <p><strong>{{ today | long_date }}</strong>, from {{ hour_label(asked.start) }}</p>
+    <div class="field">
+      <label for="hours">How long</label>
+      <select id="hours" name="hours">
+        {% for n in range(1, max_hours + 1) %}
+          <option value="{{ n }}" {% if n == asked.hours %}selected{% endif %}>{{ n }} hour{{ "s" if n > 1 }} (to {{ hour_label(asked.start + n) }})</option>
+        {% endfor %}
+      </select>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="who-heading">
+    <h2 id="who-heading">Who's playing</h2>
+    <fieldset class="field-group">
+      <legend>Do they have an account?</legend>
+      <label class="choice">
+        <input type="radio" name="has_account" value="no" {% if not asked.has_account %}checked{% endif %}>
+        No: book under the shared walk-in account
+      </label>
+      <label class="choice">
+        <input type="radio" name="has_account" value="yes" {% if asked.has_account %}checked{% endif %}>
+        Yes: book under their account (uses their credit; coupons allowed)
+      </label>
+    </fieldset>
+
+    {% if asked.has_account %}
+      {{ ui.field("account", "Their email or mobile number", value=asked.account, error=account_error,
+                  autocomplete="off",
+                  hint="Found accounts show their name below." if not customer else none) }}
+      {% if customer %}
+        <p class="alert alert-success" role="status">Booking for <strong>{{ customer.full_name }}</strong>.</p>
+      {% endif %}
+      {{ ui.field("coupon", "Coupon code (optional)", value=asked.coupon,
+                  error=summary.coupon_error if summary else none, autocomplete="off") }}
+    {% else %}
+      <div class="form" data-no-update>
+        {{ ui.field("walk_in_name", "Their name", value=asked.name, autocomplete="off") }}
+        {{ ui.field("walk_in_phone", "Mobile number (optional)", value=asked.phone, autocomplete="off",
+                    inputmode="tel", hint="So we can reach them if the court has a problem.") }}
+      </div>
+    {% endif %}
+    <button class="btn btn-secondary no-js-only" type="submit" name="action" value="update">Update price</button>
+  </section>
+
+  {% if summary %}
+    {% set b = summary.breakdown %}
+    <section class="card" id="price" aria-labelledby="price-heading">
+      <h2 id="price-heading">Price</h2>
+      <dl class="price-list">
+        <dt>{{ b.hourly_rate_cents | peso }} × {{ b.hours }} hour{{ "s" if b.hours > 1 }}
+            {%- if b.adjustment_name %}, {{ b.adjustment_name }} ×{{ b.multiplier }}{% endif %}</dt>
+        <dd>{{ b.subtotal_cents | peso }}</dd>
+        {% if b.coupon %}
+          <dt>Coupon {{ b.coupon.code }}</dt><dd>−{{ b.discount_cents | peso }}</dd>
+        {% endif %}
+        <dt class="total">Total</dt><dd class="total">{{ b.total_cents | peso }}</dd>
+        {% if b.credits_used_cents %}
+          <dt>Their credit</dt><dd>−{{ b.credits_used_cents | peso }}</dd>
+        {% endif %}
+        <dt class="total">Cash to collect</dt><dd class="total">{{ b.charge_cents | peso }}</dd>
+      </dl>
+      {# The total shown above. If it changes before "Book" is pressed, the
+         booking is refused instead of taking a different amount. #}
+      <input type="hidden" name="expected_total_cents" value="{{ b.total_cents }}">
+      <button class="btn btn-primary btn-block" type="submit" name="action" value="book">
+        {% if b.charge_cents %}Book and collect {{ b.charge_cents | peso }} cash{% else %}Book (paid with their credit){% endif %}
+      </button>
+    </section>
+  {% endif %}
+</form>
+{% endif %}
+{% endblock %}

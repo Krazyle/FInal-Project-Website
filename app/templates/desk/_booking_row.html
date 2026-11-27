@@ -1,0 +1,38 @@
+{# One booking in a front desk list: when, where, who, and what can be done.
+   b: a row from frontdesk.todays_bookings or find_bookings.
+   show_date: true in search results, which can be on other days. #}
+<li class="desk-booking" id="booking-{{ b.id }}">
+  <div class="desk-booking-main">
+    <p class="desk-booking-time">
+      {% if show_date %}{{ b.booking_date | long_date }}, {% endif %}
+      {{ hour_label(b.start_hour) }} to {{ hour_label(b.end_hour) }} · {{ b.court_name }}
+    </p>
+    <p><strong>{{ b.customer_name }}</strong>
+      {% if b.customer_phone %}<span class="muted">· {{ b.customer_phone }}</span>{% endif %}
+      <span class="muted">· #{{ b.id }}</span></p>
+    <p class="desk-badges">
+      {% if b.owner_role == "walk_in" %}<span class="badge">Walk-in, no account</span>{% endif %}
+      {% if b.status != "confirmed" %}
+        <span class="badge status-{{ b.status }}">{{ b.status | replace("_", "-") | capitalize }}</span>
+      {% elif b.checked_in_at %}
+        <span class="badge status-checked-in">Checked in</span>
+      {% endif %}
+    </p>
+  </div>
+  {% if b.status == "confirmed" %}
+    <div class="desk-actions">
+      {% if b.can_check_in %}
+        <form method="post" action="{{ url_for('desk.check_in', booking_id=b.id) }}">
+          {{ ui.csrf() }}
+          <button class="btn btn-primary btn-small" type="submit">Check in</button>
+        </form>
+      {% elif b.can_undo %}
+        <form method="post" action="{{ url_for('desk.undo_check_in', booking_id=b.id) }}">
+          {{ ui.csrf() }}
+          <button class="btn btn-secondary btn-small" type="submit">Undo check-in</button>
+        </form>
+      {% endif %}
+      <a class="btn btn-secondary btn-small" href="{{ url_for('desk.cancel', booking_id=b.id) }}">Cancel…</a>
+    </div>
+  {% endif %}
+</li>

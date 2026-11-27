@@ -119,6 +119,22 @@ def refund_preview(db, booking_id, actor, now, source=None, refund_percent=None)
     }
 
 
+def staff_options(db, booking_id, actor, now):
+    """
+    For the staff cancel page: what each staff reason would refund, or why
+    it can't be used right now (e.g. "for the customer" once the game has
+    started). {"staff_for_customer": {"refund": ...} or {"error": "..."},
+               "business": ...}; each refund is a refund_preview.
+    """
+    options = {}
+    for source in STAFF_SOURCES:
+        try:
+            options[source] = {"refund": refund_preview(db, booking_id, actor, now, source)}
+        except BookingError as e:
+            options[source] = {"error": str(e)}
+    return options
+
+
 def check_expected_refund(refund, expected_refund_cents):
     """
     Like booking.check_expected_total, for cancelling: the cancel page shows

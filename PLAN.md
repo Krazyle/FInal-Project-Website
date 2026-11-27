@@ -257,10 +257,15 @@ Read this, CLAUDE.md (how code is written) and the sections above (business deci
 - Checks for each step: tests with hand-checkable numbers; break the code on purpose (the edit must apply exactly once, the file is restored and compared); a browser walkthrough. Walkthroughs that log in or change data run on a **copy** of the database at **127.0.0.1**, never `localhost`, and log out afterwards.
 - `tests/test_pages_have_no_sql.py` automatically checks every Blueprint file, so the Day 6 staff pages must keep all SQL in services too.
 
-### Day 6 plan: staff pages and dashboards (to confirm with the user before starting)
-The services all exist and are tested; Day 6 is mostly pages. Proposed steps:
-1. **Front desk** (`desk.py`, front desk role, own location only): today's list (`frontdesk.todays_bookings`), check in and undo (`check_in`, `undo_check_in`), walk-in booking with cash (`book_walk_in`, sending `expected_total_cents`), cancelling at their location with the reason and "for the customer / business reason" choice (`cancellations.refund_preview` and `cancel_booking`).
-2. **Dashboard** (manager: own location; admin: all locations): date filter opening on **Last 30 days**; headline figures with the change from the previous period (`revenue`, `utilization`, `customers`, `losses` `compare` functions); Chart.js charts (`over_time`, `utilization.heatmap`, `by_court`, `by_sport`, `channels.report`, `promotions.report`, `trends.report`); admin-only location rankings (`analytics/locations.report`). Charts use the `dataviz` skill.
+### Day 6 plan: staff pages and dashboards (confirmed 27 Nov)
+The services all exist and are tested; Day 6 is mostly pages. Decided with the user on 27 Nov:
+- Step 2 is split into **2a** (date filter and headline figures) and **2b** (the charts).
+- **Managers can use the front desk page** for their own location (the services already allow it), so they don't need a second account.
+- **One dashboard page** for managers and the admin; the admin can narrow it to one location. No separate admin copy, so the figures can't disagree.
+- If Day 6 runs over, steps 4–5 share Day 7.
+
+1. ✅ **Front desk** (`desk.py`, front desk and managers, own location only): today's list (`frontdesk.todays_bookings`), check in and undo (`check_in`, `undo_check_in`), walk-in booking with cash (`book_walk_in`, sending `expected_total_cents`), cancelling at their location with the reason and "for the customer / business reason" choice (`cancellations.refund_preview` and `cancel_booking`).
+2. **Dashboard** (manager: own location; admin: all locations or one). **2a:** date filter opening on **Last 30 days**; headline figures with the change from the previous period (`revenue`, `utilization`, `customers`, `losses` `compare` functions). **2b:** Chart.js charts (`over_time`, `utilization.heatmap`, `by_court`, `by_sport`, `channels.report`, `promotions.report`, `trends.report`); admin-only location rankings (`analytics/locations.report`). Charts use the `dataviz` skill.
 3. **Long ranges and downloads:** a loading popup for long ranges; CSV downloads fetched with JavaScript so the page knows when they finish (`export.section_csv`, `bookings_csv`, `filename`). The README note on speed already exists.
 4. **Manager pages:** courts on/off at their location (`courts.turn_off_court` shows `upcoming_bookings` first), local events (`events.*`), location coupons (`coupons.*` with `history`), give credit (`credits.give_staff_credit`), front desk accounts (`users.create_staff_account`, `set_staff_active`, `list_staff`), and finding and cancelling bookings with any refund %.
 5. **Admin pages:** the same for all locations, plus courts and prices (`courts.add_court`, `update_court`, `history`), holidays, and manager accounts. *Optional:* the event form previews the resulting price.
@@ -268,10 +273,13 @@ The services all exist and are tested; Day 6 is mostly pages. Proposed steps:
 
 Day 6 is the biggest day; if it runs over, steps 4–5 can share Day 7 with the design work.
 
+**Step 1 notes (27 Nov):** the desk has four parts: Today (check in/undo), New walk-in (today's grid, where the hour under way can still be sold, then the form), Find a booking (by number, name, email or mobile; bookings that haven't ended), and Cancel (each staff reason with its refund). Customer details are only sent in POST forms, never in the page address. The admin doesn't use the desk pages (no location of their own); managers' "any refund %" comes in step 4.
+
 ### Open items (parked, not forgotten)
 - **Coupon loophole:** a late cancellation still gives the coupon use back (section 2, Coupons).
 - **Retired courts** show as "temporarily closed", because the database can't tell them apart (section 2, Courts).
 - **Fake data:** the no-show rate creeps up over time on the live site, because the seed is generated once.
+- **Browser cache:** after an update, a browser can keep the old `main.css` even after a hard reload. Before release (Day 7), add a version to the stylesheet link so updates show at once.
 - **Speed:** year-long whole-business views take about 4.6 s, and exports about 3.1 s (section 3). Accepted, with the Day 6 popup.
 
 ### Day 7

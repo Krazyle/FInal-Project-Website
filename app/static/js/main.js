@@ -16,9 +16,12 @@ document.addEventListener("DOMContentLoaded", () => {
 // page with the new price as soon as a choice changes, so there's no
 // "Update price" button to press. "change" fires when a dropdown is picked,
 // and for a text box when you press Enter or leave it (not on every key,
-// which would reload the page mid-typing).
+// which would reload the page mid-typing). Boxes inside [data-no-update]
+// don't change the price (e.g. a walk-in's name), so they don't reload it.
 document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll("form[data-auto-update]").forEach((form) => {
-    form.addEventListener("change", () => form.submit());
+    form.addEventListener("change", (event) => {
+      if (!event.target.closest("[data-no-update]")) form.submit();
+    });
   });
 });

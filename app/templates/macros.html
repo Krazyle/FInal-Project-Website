@@ -32,3 +32,46 @@
   {{ field("code", "6-digit code", error=error, required=true,
            autocomplete="one-time-code", inputmode="numeric") }}
 {% endmacro %}
+
+{# The availability table: one column per court, one row per hour.
+   Used by the customer grid and the front desk's walk-in grid. Each page
+   says what a free hour links to, with a call block:
+     {% call(row, hour) ui.availability_table(rows, hours, hour_label) %}
+       <a href="...">Free</a>
+     {% endcall %}
+   rows: booking.day_availability()["courts"] (or some of them). #}
+{% macro availability_table(rows, hours, hour_label) %}
+  <div class="grid-scroll" tabindex="0" aria-label="Court availability, scrolls sideways">
+    <table class="availability">
+      <thead>
+        <tr>
+          <th scope="col">Time</th>
+          {% for row in rows %}
+            <th scope="col">
+              {{ row.court.name }}
+              <span class="court-price">{{ row.hour_price_cents | peso }}/hr</span>
+            </th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for hour in hours %}
+          {% set i = loop.index0 %}
+          <tr>
+            <th scope="row">{{ hour_label(hour) }}</th>
+            {% for row in rows %}
+              {% set status = row.slots[i].status %}
+              <td class="slot slot-{{ status }}">
+                {% if status == "free" %}
+                  {{ caller(row, hour) }}
+                {% else %}
+                  {{ {"booked": "Booked", "unavailable": "–"}[status] }}
+                {% endif %}
+              </td>
+            {% endfor %}
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endmacro %}

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "macros.html" as ui %}
 {% block title %}{{ location.name }}: availability{% endblock %}
 
 {% block content %}
@@ -45,40 +46,10 @@
 
 {% set shown = courts | selectattr("court.sport", "equalto", sport) | list if sport else courts %}
 {% if shown %}
-  <div class="grid-scroll" tabindex="0" aria-label="Court availability, scrolls sideways">
-    <table class="availability">
-      <thead>
-        <tr>
-          <th scope="col">Time</th>
-          {% for row in shown %}
-            <th scope="col">
-              {{ row.court.name }}
-              <span class="court-price">{{ row.hour_price_cents | peso }}/hr</span>
-            </th>
-          {% endfor %}
-        </tr>
-      </thead>
-      <tbody>
-        {% for hour in hours %}
-          {% set i = loop.index0 %}
-          <tr>
-            <th scope="row">{{ hour_label(hour) }}</th>
-            {% for row in shown %}
-              {% set status = row.slots[i].status %}
-              <td class="slot slot-{{ status }}">
-                {% if status == "free" %}
-                  <a href="{{ url_for('customer.checkout', court=row.court.id, date=day.isoformat(), start=hour) }}"
-                     aria-label="Book {{ row.court.name }} at {{ hour_label(hour) }}">Free</a>
-                {% else %}
-                  {{ {"booked": "Booked", "unavailable": "–"}[status] }}
-                {% endif %}
-              </td>
-            {% endfor %}
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
+  {% call(row, hour) ui.availability_table(shown, hours, hour_label) %}
+    <a href="{{ url_for('customer.checkout', court=row.court.id, date=day.isoformat(), start=hour) }}"
+       aria-label="Book {{ row.court.name }} at {{ hour_label(hour) }}">Free</a>
+  {% endcall %}
   <p class="muted grid-legend">Tap a free hour to book it; you can make it longer at checkout. “–” means the time has passed.</p>
 {% else %}
   <p>There are no open courts for this sport here right now.</p>

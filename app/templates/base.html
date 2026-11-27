@@ -32,6 +32,7 @@
             <li><a href="{{ url_for('desk.home') }}">Front desk</a></li>
           {% elif g.user.role == "manager" %}
             <li><a href="{{ url_for('manager.home') }}">Dashboard</a></li>
+            <li><a href="{{ url_for('desk.home') }}">Front desk</a></li>
           {% elif g.user.role == "admin" %}
             <li><a href="{{ url_for('admin.home') }}">Dashboard</a></li>
           {% endif %}

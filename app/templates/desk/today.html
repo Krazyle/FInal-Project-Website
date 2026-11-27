@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Front desk: today{% endblock %}
+
+{% block content %}
+{% include "desk/_nav.html" %}
+<h1 class="page-title">Today, {{ today | long_date }}</h1>
+
+{% set waiting = bookings | selectattr("status", "equalto", "confirmed") | rejectattr("checked_in_at") | list %}
+<p class="muted">{{ bookings | length }} booking{{ "s" if bookings | length != 1 }} today ·
+  {{ bookings | selectattr("checked_in_at") | list | length }} checked in ·
+  {{ waiting | length }} still to arrive</p>
+
+{% if bookings %}
+  <ul class="desk-list">
+    {% for b in bookings %}
+      {% set show_date = false %}
+      {% include "desk/_booking_row.html" %}
+    {% endfor %}
+  </ul>
+  <p class="hint">Check-in opens {{ check_in_minutes }} minutes before the start. Bookings close by themselves when
+    their time ends: checked in ones become completed, the rest no-shows.</p>
+{% else %}
+  <p>No bookings today yet. <a href="{{ url_for('desk.walk_in_grid') }}">Book a walk-in</a></p>
+{% endif %}
+{% endblock %}

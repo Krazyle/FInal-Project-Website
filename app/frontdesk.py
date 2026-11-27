@@ -16,6 +16,10 @@ Walk-ins: booked at the counter for TODAY and paid in cash.
   Walk-ins are checked in straight away when the check-in window is open,
   since they're standing at the counter.
 
+Finding a booking (Day 6): by its number, or the customer's name, email
+or mobile number, among the bookings at the location that haven't ended.
+For a customer who calls to cancel a booking on another day.
+
 Closing finished bookings: once a booking's slot has ended it becomes
 "completed" if the customer was checked in, otherwise "no_show". See
 close_finished_bookings().
@@ -23,14 +27,28 @@ close_finished_bookings().
 from datetime import datetime, time, timedelta
 
 from . import config
-from .booking import (booking_end, booking_start, check_booking_allowed, check_expected_total,
-                      get_booking, price_breakdown, save_booking)
+from .booking import (ENDS_AT_SQL, booking_end, booking_start, check_booking_allowed,
+                      check_expected_total, get_booking, price_breakdown, save_booking)
 from .db import write_transaction
-from .errors import BookingError
+from .errors import BookingError, CouponError
 from .timeutil import format_ts
-from .users import PHONE_PATTERN, normalize_phone
+from .users import PHONE_PATTERN, find_user, normalize_email, normalize_phone
 
 DESK_ROLES = ("front_desk", "manager", "admin")
+MATCHES_SHOWN = 20          # most bookings find_bookings returns
+
+# A booking with who to expect: for the shared walk-in account, the name and
+# phone typed at the counter; otherwise the account's own. Used by every
+# list on the front desk page, so they all show customers the same way.
+DESK_BOOKING_SQL = """
+    SELECT b.*, c.name AS court_name, c.sport, c.location_id,
+           COALESCE(b.walk_in_name, u.full_name) AS customer_name,
+           COALESCE(b.walk_in_phone, u.phone)    AS customer_phone,
+           u.email AS customer_email, u.role AS owner_role
+    FROM bookings b
+    JOIN courts c ON c.id = b.court_id
+    JOIN users u  ON u.id = b.user_id
+"""
 
 
 def _check_staff_at(actor, location_id):
@@ -58,14 +76,7 @@ def todays_bookings(db, location_id, now):
     what the front desk can do with each one right now.
     """
     rows = db.execute(
-        """
-        SELECT b.*, c.name AS court_name, c.sport, c.location_id,
-               COALESCE(b.walk_in_name, u.full_name) AS customer_name,
-               COALESCE(b.walk_in_phone, u.phone)    AS customer_phone,
-               u.role AS owner_role
-        FROM bookings b
-        JOIN courts c ON c.id = b.court_id
-        JOIN users u  ON u.id = b.user_id
+        DESK_BOOKING_SQL + """
         WHERE c.location_id = ? AND b.booking_date = ? AND b.status <> 'cancelled'
         ORDER BY b.start_hour, c.name
         """,
@@ -81,6 +92,55 @@ def todays_bookings(db, location_id, now):
         item["is_walk_in"] = row["created_by"] != row["user_id"]
         result.append(item)
     return result
+
+
+def booking_for_desk(db, actor, booking_id):
+    """
+    One booking with who to expect, if it's at the actor's location (the
+    admin: anywhere); otherwise None, so a page can't show another
+    location's booking by changing the number in the address.
+    """
+    row = db.execute(DESK_BOOKING_SQL + " WHERE b.id = ?", (booking_id,)).fetchone()
+    if row is None or actor["role"] not in DESK_ROLES:
+        return None
+    if actor["role"] != "admin" and row["location_id"] != actor["location_id"]:
+        return None
+    return row
+
+
+def _like_pattern(text):
+    """'ana' -> '%ana%'. A typed % or _ matches itself (LIKE treats them as wildcards)."""
+    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+def find_bookings(db, actor, text, now):
+    """
+    Bookings at the actor's location that are confirmed and haven't ended,
+    matching what was typed: a booking number ("123" or "#123"), part of the
+    customer's name, or their full email or mobile number. Soonest first, at
+    most MATCHES_SHOWN. Raises BookingError if nothing was typed.
+    """
+    _check_staff_at(actor, actor["location_id"])
+    text = (text or "").strip()
+    if not text:
+        raise BookingError("Type a booking number, or the customer's name, email or mobile number.")
+    number = text.lstrip("#")
+    booking_id = int(number) if number.isdigit() else None
+    return db.execute(
+        # ENDS_AT_SQL is fixed text from booking.py, not user input.
+        DESK_BOOKING_SQL + f"""
+        WHERE c.location_id = ? AND b.status = 'confirmed' AND {ENDS_AT_SQL} > ?
+          AND (b.id = ?
+               OR COALESCE(b.walk_in_name, u.full_name) LIKE ? ESCAPE '\\'
+               OR u.email = ?
+               OR COALESCE(b.walk_in_phone, u.phone) = ?)
+        ORDER BY b.booking_date, b.start_hour, c.name
+        LIMIT ?
+        """,
+        (actor["location_id"], format_ts(now), booking_id, _like_pattern(text),
+         normalize_email(text), normalize_phone(text), MATCHES_SHOWN),
+    ).fetchall()
 
 
 # --- Check-in and undo ----------------------------------------------------------
@@ -123,6 +183,41 @@ def undo_check_in(db, booking_id, actor, now):
 
 def walk_in_account(db):
     return db.execute("SELECT * FROM users WHERE role = 'walk_in'").fetchone()
+
+
+def find_customer(db, identifier):
+    """
+    The customer account with this email or mobile number, for a walk-in
+    who has an account. Raises BookingError if there isn't one.
+    """
+    if not (identifier or "").strip():
+        raise BookingError("Enter the customer's email or mobile number.")
+    found = find_user(db, identifier)
+    if found is None or found["role"] != "customer" or not found["is_active"]:
+        raise BookingError("No customer account has that email or mobile number.")
+    return found
+
+
+def walk_in_summary(db, actor, court_id, start_hour, hours, now, customer=None, coupon_code=None):
+    """
+    What the counter shows before taking the cash: the same checks and price
+    as book_walk_in, without saving anything.
+    Returns {"court", "breakdown", "coupon_error"}; breakdown["charge_cents"]
+    is the cash to collect. A coupon that can't be used doesn't stop the
+    page: the price is shown without it and coupon_error says why (as on
+    the customer checkout). Raises BookingError if the walk-in isn't allowed.
+    """
+    user = customer if customer is not None else walk_in_account(db)
+    court = check_booking_allowed(db, user, court_id, now.date(), start_hour, hours, now,
+                                  at_counter=True)
+    _check_staff_at(actor, court["location_id"])
+    coupon_error = None
+    try:
+        breakdown = price_breakdown(db, user, court, now.date(), hours, now, coupon_code)
+    except CouponError as e:
+        coupon_error = str(e)
+        breakdown = price_breakdown(db, user, court, now.date(), hours, now)
+    return {"court": court, "breakdown": breakdown, "coupon_error": coupon_error}
 
 
 def book_walk_in(db, actor, court_id, start_hour, hours, now, customer=None,
@@ -190,7 +285,7 @@ def close_finished_bookings(db, now):
     """
     # A booking's end as text, e.g. '2026-11-26 12:00:00', compared with now
     # as text: this format sorts in time order (see booking.py).
-    ended = "booking_date || ' ' || printf('%02d:00:00', end_hour) <= ?"
+    ended = f"{ENDS_AT_SQL} <= ?"
     with write_transaction(db):
         counts = db.execute(
             f"""SELECT SUM(checked_in_at IS NOT NULL), SUM(checked_in_at IS NULL)

@@ -1,0 +1,7 @@
+{# The front desk's own tabs, at the top of each desk page. #}
+<p class="muted desk-location">Front desk · {{ location_name }}</p>
+<nav class="filter-tabs" aria-label="Front desk">
+  {% for endpoint, label in [("desk.home", "Today"), ("desk.walk_in_grid", "New walk-in"), ("desk.find", "Find a booking")] %}
+    <a href="{{ url_for(endpoint) }}" {% if request.endpoint == endpoint %}aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>

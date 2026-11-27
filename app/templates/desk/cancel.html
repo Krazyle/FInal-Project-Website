@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Cancel booking #{{ booking.id }}{% endblock %}
+
+{% block content %}
+<div class="auth-card">
+  <h1>Cancel booking #{{ booking.id }}?</h1>
+  <p><strong>{{ booking.court_name }}</strong> · {{ booking.customer_name }}
+     {% if booking.customer_phone %}<span class="muted">· {{ booking.customer_phone }}</span>{% endif %}<br>
+     {{ booking.booking_date | long_date }}, {{ hour_label(booking.start_hour) }} to {{ hour_label(booking.end_hour) }}
+     · {{ booking.total_cents | peso }}</p>
+
+  {% if error %}
+    <div class="alert alert-error" role="alert">{{ error }}</div>
+  {% endif %}
+
+  {% set usable = options.values() | selectattr("refund") | list %}
+  {% if usable %}
+    <form class="form" method="post">
+      {{ ui.csrf() }}
+      <fieldset class="field-group">
+        <legend>Why is it being cancelled?</legend>
+        {% for source, option in options.items() %}
+          {% if option.refund %}
+            {% set r = option.refund %}
+            <label class="choice">
+              <input type="radio" name="source" value="{{ source }}" required
+                     {% if chosen == source %}checked{% endif %}>
+              <span>{{ source_labels[source] }}<br>
+                <span class="muted">Refund {{ r.refund_cents | peso }} ({{ r.percent }}%)
+                  {{ "in cash, handed back now" if r.refund_type == "cash" else "as credit to their account" }}</span></span>
+            </label>
+            {# The refund shown for this reason. If it changes before confirming
+               (e.g. the 24-hour mark passes), the cancellation is refused. #}
+            <input type="hidden" name="expected_{{ source }}" value="{{ r.refund_cents }}">
+          {% else %}
+            <p class="hint">{{ source_labels[source] }}: not possible. {{ option.error }}</p>
+          {% endif %}
+        {% endfor %}
+      </fieldset>
+      {{ ui.field("reason", "Reason (required, kept on record)", value=form.get("reason", ""), autocomplete="off") }}
+      <button class="btn btn-primary btn-block" type="submit">Cancel the booking</button>
+    </form>
+  {% else %}
+    {# Every reason was refused for the same cause (e.g. already ended): say it once. #}
+    <p>{{ (options.values() | first).error }}</p>
+  {% endif %}
+  <p class="auth-switch"><a href="{{ url_for('desk.home') }}">Keep the booking</a></p>
+</div>
+{% endblock %}

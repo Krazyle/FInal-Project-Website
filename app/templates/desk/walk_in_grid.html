@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Front desk: new walk-in{% endblock %}
+
+{% block content %}
+{% set location_name = location.name %}
+{% include "desk/_nav.html" %}
+<h1 class="page-title">New walk-in: {{ day | long_date }}</h1>
+
+{% if adjustment %}
+  <div class="alert alert-info" role="note">
+    <strong>{{ adjustment.name }}</strong>: special prices today. The prices below already include them.
+  </div>
+{% endif %}
+
+{% if courts %}
+  {% call(row, hour) ui.availability_table(courts, hours, hour_label) %}
+    <a href="{{ url_for('desk.walk_in', court=row.court.id, start=hour) }}"
+       aria-label="Book {{ row.court.name }} at {{ hour_label(hour) }} for a walk-in">Free</a>
+  {% endcall %}
+  <p class="muted grid-legend">Tap a free hour; you can make it longer on the next page. The hour
+    already under way can still be booked.</p>
+{% else %}
+  <p>No courts are open here right now.</p>
+{% endif %}
+
+{% if closed_courts %}
+  <p class="muted">Temporarily closed: {{ closed_courts | join(", ") }}.</p>
+{% endif %}
+{% endblock %}

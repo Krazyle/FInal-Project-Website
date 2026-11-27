@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Front desk: find a booking{% endblock %}
+
+{% block content %}
+{% include "desk/_nav.html" %}
+<h1 class="page-title">Find a booking</h1>
+
+{# POST, so customers' names and numbers don't end up in the page address. #}
+<form class="form search-form" method="post">
+  {{ ui.csrf() }}
+  {{ ui.field("q", "Booking number, or the customer's name, email or mobile number",
+              value=text, error=error, autocomplete="off",
+              hint="Shows this location's bookings that haven't ended yet.") }}
+  <button class="btn btn-primary" type="submit">Find</button>
+</form>
+
+{% if results is not none %}
+  <h2>{{ results | length }} match{{ "es" if results | length != 1 }}</h2>
+  {% if results %}
+    <ul class="desk-list">
+      {% for b in results %}
+        {% set show_date = true %}
+        {% include "desk/_booking_row.html" %}
+      {% endfor %}
+    </ul>
+    {% if results | length == limit %}
+      <p class="hint">Showing the first {{ limit }}. Type more of the name to narrow it down.</p>
+    {% endif %}
+  {% else %}
+    <p>No upcoming bookings here match “{{ text }}”.</p>
+  {% endif %}
+{% endif %}
+{% endblock %}
