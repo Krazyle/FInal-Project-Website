@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Checkout{% endblock %}
+
+{% block content %}
+<h1 class="page-title">Confirm your booking</h1>
+
+{% if error %}
+  <div class="alert alert-error" role="alert">{{ error }}</div>
+{% endif %}
+
+{% if not summary %}
+  <p><a class="btn btn-secondary" href="{{ back_url }}">Pick another time</a></p>
+{% else %}
+  {% set court, b = summary.court, summary.breakdown %}
+  {% set end = asked.start + asked.hours %}
+  {% set grid_url = url_for('customer.availability', location_id=court.location_id, date=asked.day.isoformat()) %}
+
+  <div class="checkout">
+    <section class="card" aria-labelledby="what-heading">
+      <h2 id="what-heading">{{ court.location_name }} · {{ court.name }}</h2>
+      <p class="muted">{{ court.sport | capitalize }}, {{ "indoor" if court.is_indoor else "outdoor" }}</p>
+      <p><strong>{{ asked.day | long_date }}</strong><br>
+         {{ hour_label(asked.start) }} to {{ hour_label(end) }}</p>
+      <p><a href="{{ grid_url }}">Pick another time</a></p>
+
+      {# Changing the length or the coupon reloads this page with the new price (GET). #}
+      <form class="form" method="get" action="{{ url_for('customer.checkout') }}">
+        <input type="hidden" name="court" value="{{ court.id }}">
+        <input type="hidden" name="date" value="{{ asked.day.isoformat() }}">
+        <input type="hidden" name="start" value="{{ asked.start }}">
+        <div class="field">
+          <label for="hours">How long</label>
+          <select id="hours" name="hours">
+            {% for n in range(1, max_hours + 1) %}
+              <option value="{{ n }}" {% if n == asked.hours %}selected{% endif %}>{{ n }} hour{{ "s" if n > 1 }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        {{ ui.field("coupon", "Coupon code (optional)", value=asked.coupon, error=summary.coupon_error,
+                    autocomplete="off") }}
+        <button class="btn btn-secondary" type="submit">Update price</button>
+      </form>
+    </section>
+
+    <section class="card" aria-labelledby="price-heading">
+      <h2 id="price-heading">Price</h2>
+      <dl class="price-list">
+        <dt>{{ b.hourly_rate_cents | peso }} × {{ b.hours }} hour{{ "s" if b.hours > 1 }}
+            {%- if b.adjustment_name %}, {{ b.adjustment_name }} ×{{ b.multiplier }}{% endif %}</dt>
+        <dd>{{ b.subtotal_cents | peso }}</dd>
+        {% if b.coupon %}
+          <dt>Coupon {{ b.coupon.code }}</dt><dd>−{{ b.discount_cents | peso }}</dd>
+        {% endif %}
+        <dt class="total">Total</dt><dd class="total">{{ b.total_cents | peso }}</dd>
+        {% if b.credits_used_cents %}
+          <dt>Your credit</dt><dd>−{{ b.credits_used_cents | peso }}</dd>
+          <dt class="total">To pay now</dt><dd class="total">{{ b.charge_cents | peso }}</dd>
+        {% endif %}
+      </dl>
+      {% if b.credit_balance_cents > b.credits_used_cents %}
+        <p class="hint">You'll still have {{ (b.credit_balance_cents - b.credits_used_cents) | peso }} credit left.</p>
+      {% endif %}
+
+      <form class="form" method="post" action="{{ url_for('customer.checkout') }}">
+        {{ ui.csrf() }}
+        <input type="hidden" name="court" value="{{ court.id }}">
+        <input type="hidden" name="date" value="{{ asked.day.isoformat() }}">
+        <input type="hidden" name="start" value="{{ asked.start }}">
+        <input type="hidden" name="hours" value="{{ asked.hours }}">
+        <input type="hidden" name="coupon" value="{{ b.coupon.code if b.coupon else '' }}">
+        {# The total this page showed. If the price changes before "Book" is
+           pressed, the booking is refused instead of charging a different amount. #}
+        <input type="hidden" name="expected_total_cents" value="{{ b.total_cents }}">
+
+        {% if b.charge_cents > 0 %}
+          <fieldset class="field-group">
+            <legend>Pay with</legend>
+            {% for m in summary.payment_methods %}
+              <label class="choice">
+                <input type="radio" name="payment_method" value="{{ m.id }}" {% if loop.first %}checked{% endif %}>
+                {{ m.display_label }}{% if m.is_default %} <span class="muted">(default)</span>{% endif %}
+              </label>
+            {% endfor %}
+            <label class="choice">
+              <input type="radio" name="payment_method" value="new" {% if not summary.payment_methods %}checked{% endif %}>
+              {{ "A new payment method" if summary.payment_methods else "Add a payment method" }}
+            </label>
+            <div class="new-method">
+              <div class="field">
+                <label for="provider">Type</label>
+                <select id="provider" name="provider">
+                  <option value="gcash">GCash</option>
+                  <option value="maya">Maya</option>
+                  <option value="card">Card</option>
+                </select>
+              </div>
+              {{ ui.field("number", "Mobile number or card number", autocomplete="off", inputmode="numeric",
+                          hint="Saved for next time. Only the last 4 digits are kept. Payments are simulated.") }}
+            </div>
+          </fieldset>
+          <button class="btn btn-primary btn-block" type="submit">Book and pay {{ b.charge_cents | peso }}</button>
+        {% else %}
+          <button class="btn btn-primary btn-block" type="submit">Book (paid with your credit)</button>
+        {% endif %}
+      </form>
+      <p class="hint">Cancel {{ full_refund_hours }}+ hours before the start for a full refund as credit,
+        or later for {{ late_refund_percent }}%.</p>
+    </section>
+  </div>
+{% endif %}
+{% endblock %}

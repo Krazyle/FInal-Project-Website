@@ -290,11 +290,11 @@ main.container { padding-top: 24px; padding-bottom: 48px; min-height: 60vh; }
 .price-list {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 4px 16px;
+  gap: 4px 0;                 /* no column gap, so a divider line runs unbroken across */
   margin: 0;
 }
 .price-list dt { color: var(--color-muted); }
-.price-list dd { margin: 0; font-weight: 600; text-align: right; }
+.price-list dd { margin: 0; padding-left: 16px; font-weight: 600; text-align: right; }
 
 /* --- Availability page ------------------------------------------------------ */
 
@@ -389,6 +389,27 @@ main.container { padding-top: 24px; padding-bottom: 48px; min-height: 60vh; }
   padding: 6px 0;
   border-top: 1px solid var(--color-border);
 }
+
+/* --- Checkout and booking pages ----------------------------------------------- */
+
+.page-title { margin-top: 16px; }
+
+/* One column on phones; details and price side by side on wide screens. */
+.checkout { display: grid; gap: 16px; }
+@media (min-width: 860px) { .checkout { grid-template-columns: 1fr 1fr; align-items: start; } }
+
+.price-list .total { font-weight: 700; color: var(--color-text); padding-top: 6px; border-top: 1px solid var(--color-border); }
+.checkout .price-list { margin-bottom: 16px; }
+
+.choice { display: flex; align-items: center; gap: 10px; min-height: var(--tap); }
+.choice input { width: 20px; height: 20px; }
+.new-method { display: grid; gap: 12px; padding-left: 30px; }
+
+/* Free grid cells are links to checkout: the whole cell is the tap target. */
+.slot-free a { display: block; color: inherit; text-decoration: none; }
+.slot-free a:hover, .slot-free a:focus { text-decoration: underline; }
+
+.result-book { display: flex; align-items: center; gap: 10px; }
 
 /* --- Footer ---------------------------------------------------------------- */
 

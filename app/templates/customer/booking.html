@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Booking #{{ booking.id }}{% endblock %}
+
+{% block content %}
+<h1 class="page-title">Booking #{{ booking.id }}</h1>
+
+<div class="checkout">
+  <section class="card" aria-labelledby="booking-heading">
+    <h2 id="booking-heading">{{ booking.location_name }} · {{ booking.court_name }}</h2>
+    <p><span class="badge">{{ booking.status | replace("_", " ") | capitalize }}</span></p>
+    <p><strong>{{ booking.booking_date | long_date }}</strong><br>
+       {{ hour_label(booking.start_hour) }} to {{ hour_label(booking.end_hour) }}</p>
+    <p><a href="{{ url_for('customer.location', location_id=booking.location_id) }}">About this location</a></p>
+  </section>
+
+  <section class="card" aria-labelledby="paid-heading">
+    <h2 id="paid-heading">Payment</h2>
+    <dl class="price-list">
+      <dt>Price</dt><dd>{{ booking.subtotal_cents | peso }}</dd>
+      {% if booking.discount_cents %}
+        <dt>Coupon</dt><dd>−{{ booking.discount_cents | peso }}</dd>
+      {% endif %}
+      <dt class="total">Total</dt><dd class="total">{{ booking.total_cents | peso }}</dd>
+      {% if credits_used_cents %}
+        <dt>Paid with credit</dt><dd>{{ credits_used_cents | peso }}</dd>
+      {% endif %}
+      {% if charged_cents %}
+        <dt>Paid with {{ payment_label or "cash" }}</dt><dd>{{ charged_cents | peso }}</dd>
+      {% endif %}
+    </dl>
+    {% if reference_no %}<p class="hint">Reference: {{ reference_no }}</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

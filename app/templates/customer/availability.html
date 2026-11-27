@@ -35,7 +35,7 @@
   </nav>
 {% endif %}
 
-<h2 class="grid-heading">{{ day.strftime("%A") }}, {{ day.strftime("%B") }} {{ day.day }}</h2>
+<h2 class="grid-heading">{{ day | long_date }}</h2>
 
 {% if adjustment %}
   <div class="alert alert-info" role="note">
@@ -66,7 +66,12 @@
             {% for row in shown %}
               {% set status = row.slots[i].status %}
               <td class="slot slot-{{ status }}">
-                {{ {"free": "Free", "booked": "Booked", "unavailable": "–"}[status] }}
+                {% if status == "free" %}
+                  <a href="{{ url_for('customer.checkout', court=row.court.id, date=day.isoformat(), start=hour) }}"
+                     aria-label="Book {{ row.court.name }} at {{ hour_label(hour) }}">Free</a>
+                {% else %}
+                  {{ {"booked": "Booked", "unavailable": "–"}[status] }}
+                {% endif %}
               </td>
             {% endfor %}
           </tr>
@@ -74,7 +79,7 @@
       </tbody>
     </table>
   </div>
-  <p class="muted grid-legend">Each row is one hour, starting at the time shown. “–” means the time has passed.</p>
+  <p class="muted grid-legend">Tap a free hour to book it; you can make it longer at checkout. “–” means the time has passed.</p>
 {% else %}
   <p>There are no open courts for this sport here right now.</p>
 {% endif %}

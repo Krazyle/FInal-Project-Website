@@ -1,4 +1,5 @@
 """Formatting helpers for templates, e.g. {{ booking.total_cents | peso }}."""
+from datetime import date
 
 
 def peso(cents):
@@ -12,5 +13,13 @@ def peso(cents):
     return f"{sign}₱{whole:,}"
 
 
+def long_date(day):
+    """date(2026, 11, 28) or '2026-11-28' -> 'Saturday, November 28'."""
+    if isinstance(day, str):
+        day = date.fromisoformat(day)
+    return f"{day:%A}, {day:%B} {day.day}"
+
+
 def init_app(app):
     app.jinja_env.filters["peso"] = peso
+    app.jinja_env.filters["long_date"] = long_date

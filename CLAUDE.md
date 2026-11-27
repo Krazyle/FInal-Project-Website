@@ -8,7 +8,8 @@ Rules learned while building the backend (Days 3–4). They exist to prevent two
 pages (Flask blueprints: auth, customer, desk, manager, admin) + templates
    ↓
 services: booking, cancellations, frontdesk, coupons, credits, payments,
-          courts, events, users, verification, venues, analytics/*
+          courts, events, users, verification, venues, customer_bookings,
+          analytics/*
    ↓
 shared helpers: pricing, timeutil, errors, filters, db, config
 ```

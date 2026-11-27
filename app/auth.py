@@ -157,7 +157,8 @@ def signup():
                 session["user_id"] = cur.lastrowid
                 flash(f"Account created. We sent a 6-digit code to "
                       f"{verification.mask(destination)}.", "success")
-                return redirect(url_for("auth.verify", channel=channel))
+                return redirect(url_for("auth.verify", channel=channel,
+                                        next=safe_next(request.args.get("next"))))
 
     return render_template("auth/signup.html", errors=errors, form=request.form)
 

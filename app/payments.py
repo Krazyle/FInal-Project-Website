@@ -10,13 +10,10 @@ These helpers don't commit; the calling code does.
 """
 import re
 
+from .errors import PaymentMethodError  # noqa: F401  (raised here; pages may import it from here)
 from .timeutil import format_ts
 
 PROVIDER_NAMES = {"gcash": "GCash", "maya": "Maya", "card": "Card"}
-
-
-class PaymentMethodError(Exception):
-    """The payment details can't be accepted. The message is for the customer."""
 
 
 def _passes_luhn(digits):

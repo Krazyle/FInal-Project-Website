@@ -105,7 +105,8 @@ def test_sport_filter(client):
 
 def test_date_picker_lists_the_15_bookable_days(client):
     html = client.get("/locations/1/availability").get_data(as_text=True)
-    assert html.count('date=2026-') == 15 + 3      # 15 days + the 3 sport tabs keep the date
+    picker = html.split('class="day-picker"')[1].split("</nav>")[0]
+    assert picker.count("date=2026-") == 15
     assert "date=2026-12-11" not in html
 
 

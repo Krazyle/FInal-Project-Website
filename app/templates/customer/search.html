@@ -80,7 +80,12 @@
               {% for c in loc.courts %}
                 <li>
                   <span>{{ c.court.name }} <span class="badge">{{ "Indoor" if c.court.is_indoor else "Outdoor" }}</span></span>
-                  <strong>{{ c.quote.subtotal_cents | peso }}</strong>
+                  <span class="result-book">
+                    <strong>{{ c.quote.subtotal_cents | peso }}</strong>
+                    <a class="btn btn-primary btn-small"
+                       href="{{ url_for('customer.checkout', court=c.court.id, date=asked.date, start=asked.start, hours=asked.hours) }}"
+                       aria-label="Book {{ c.court.name }} at {{ loc.location_name }}">Book</a>
+                  </span>
                 </li>
               {% endfor %}
             </ul>

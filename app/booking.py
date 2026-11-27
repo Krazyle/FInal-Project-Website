@@ -397,6 +397,27 @@ def price_breakdown(db, user, court, day, hours, now, coupon_code=None):
     return breakdown
 
 
+def checkout_summary(db, user, court_id, day, start_hour, hours, now, coupon_code=None):
+    """
+    Everything the checkout page shows before the customer presses "Book":
+      court, breakdown (price_breakdown), coupon_error, payment_methods
+    Raises BookingError if this booking isn't allowed at all (court taken,
+    2 upcoming bookings already...), so the page can say so up front instead
+    of after the customer has chosen how to pay. A coupon that can't be used
+    doesn't stop the page: the price is shown without it, and coupon_error
+    says why. Writes nothing.
+    """
+    court = check_booking_allowed(db, user, court_id, day, start_hour, hours, now)
+    coupon_error = None
+    try:
+        breakdown = price_breakdown(db, user, court, day, hours, now, coupon_code)
+    except CouponError as e:
+        coupon_error = str(e)
+        breakdown = price_breakdown(db, user, court, day, hours, now)
+    return {"court": court, "breakdown": breakdown, "coupon_error": coupon_error,
+            "payment_methods": payments.list_methods(db, user["id"])}
+
+
 # --- Creating a booking (online, by the customer) --------------------------------
 
 def check_expected_total(breakdown, expected_total_cents):
@@ -415,7 +436,8 @@ def check_expected_total(breakdown, expected_total_cents):
 
 
 def create_booking(db, user, court_id, day, start_hour, hours, now,
-                   coupon_code=None, payment_method_id=None, expected_total_cents=None):
+                   coupon_code=None, payment_method_id=None, expected_total_cents=None,
+                   new_method=None):
     """
     Book a court for a customer, paying with credits first and then a
     saved payment method. Returns (booking_id, breakdown).
@@ -428,6 +450,10 @@ def create_booking(db, user, court_id, day, start_hour, hours, now,
     If any step fails, nothing is saved and BookingError explains why.
 
     payment_method_id: which saved method to charge; the default if None.
+    new_method: (provider, number) typed in at checkout, for a customer
+    adding a method there (PLAN.md: "or during the first checkout"). It's
+    saved and charged in the same transaction, so if the booking fails it
+    isn't saved either. Raises PaymentMethodError if the number isn't valid.
     expected_total_cents: the total the checkout page showed (see
     check_expected_total); the booking is refused if the price changed.
     Counter bookings (walk-ins, cash) are in frontdesk.py.
@@ -439,6 +465,8 @@ def create_booking(db, user, court_id, day, start_hour, hours, now,
 
         method = None
         if breakdown["charge_cents"] > 0:
+            if new_method is not None:
+                payment_method_id = payments.add_method(db, user["id"], *new_method, now)
             if payment_method_id is not None:
                 method = payments.get_method(db, user["id"], payment_method_id)
                 if method is None:

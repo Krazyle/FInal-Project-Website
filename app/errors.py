@@ -37,3 +37,7 @@ class AccountError(RuleError):
 
 class EventError(RuleError):
     """A holiday or local event (price change) can't be saved."""
+
+
+class PaymentMethodError(RuleError):
+    """Payment details can't be accepted (e.g. a card number that isn't valid)."""

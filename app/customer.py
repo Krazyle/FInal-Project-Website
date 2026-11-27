@@ -8,12 +8,13 @@ hands the result to a template. No SQL here.
 """
 from datetime import date
 
-from flask import Blueprint, abort, render_template, request
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from . import booking, config, timeutil, venues
+from . import booking, config, customer_bookings, timeutil, venues
+from .auth import roles_required, verified_required
 from .booking import hour_label
 from .db import get_db
-from .errors import BookingError
+from .errors import BookingError, RuleError
 
 bp = Blueprint("customer", __name__)
 
@@ -81,3 +82,82 @@ def search():
                            days=booking.bookable_days(now), today=now.date(),
                            start_hours=venues.search_start_hours(db),
                            max_hours=config.MAX_BOOKING_HOURS, hour_label=hour_label)
+
+
+# --- Checkout (Day 5 step 4) ---------------------------------------------------------
+
+def _booking_request(fields):
+    """The booking being asked for, read from the address (GET) or the form (POST)."""
+    try:
+        day = date.fromisoformat(fields.get("date", ""))
+    except ValueError:
+        day = None
+    return {"court_id": _whole_number(fields.get("court")), "day": day,
+            "start": _whole_number(fields.get("start")),
+            "hours": _whole_number(fields.get("hours")) or 1,
+            "coupon": (fields.get("coupon") or "").strip()}
+
+
+def _checkout_page(asked, error=None, status=200):
+    """Show the checkout page for `asked`, with an error message if one is given."""
+    summary, back_url = None, url_for("customer.index")
+    if asked["court_id"] is not None:
+        # If the booking can't go ahead, send them back to that day's grid to pick again.
+        court = booking.get_court(get_db(), asked["court_id"])
+        if court is not None:
+            back_url = url_for("customer.availability", location_id=court["location_id"],
+                               date=asked["day"].isoformat() if asked["day"] else None)
+    if asked["court_id"] is None or asked["day"] is None:
+        error = error or "That booking link isn't complete. Please pick a time from a court's grid."
+    else:
+        try:
+            summary = booking.checkout_summary(get_db(), g.user, asked["court_id"], asked["day"],
+                                               asked["start"], asked["hours"], timeutil.now(),
+                                               coupon_code=asked["coupon"])
+        except BookingError as e:
+            error = error or str(e)
+    return render_template("customer/checkout.html", asked=asked, summary=summary, error=error,
+                           back_url=back_url,
+                           max_hours=config.MAX_BOOKING_HOURS, hour_label=hour_label,
+                           full_refund_hours=config.FULL_REFUND_NOTICE_HOURS,
+                           late_refund_percent=config.LATE_CANCEL_REFUND_PERCENT), status
+
+
+@bp.route("/book", methods=("GET", "POST"))
+@verified_required
+@roles_required("customer")
+def checkout():
+    """
+    GET: the booking's details and price, a coupon box, and how to pay.
+    POST: make the booking. On success, go to its confirmation page (so
+    refreshing it can't book twice); otherwise show checkout again with why.
+    """
+    if request.method == "GET":
+        return _checkout_page(_booking_request(request.args))
+
+    asked = _booking_request(request.form)
+    if asked["court_id"] is None or asked["day"] is None:
+        return _checkout_page(asked, status=422)          # explains the link is incomplete
+    choice = request.form.get("payment_method", "")
+    new_method = None
+    if choice == "new":
+        new_method = (request.form.get("provider", ""), request.form.get("number", ""))
+    try:
+        booking_id, _ = booking.create_booking(
+            get_db(), g.user, asked["court_id"], asked["day"], asked["start"], asked["hours"],
+            timeutil.now(), coupon_code=asked["coupon"],
+            payment_method_id=_whole_number(choice), new_method=new_method,
+            expected_total_cents=_whole_number(request.form.get("expected_total_cents")))
+    except RuleError as e:
+        return _checkout_page(asked, error=str(e), status=422)
+    flash("You're booked! The details are below.", "success")
+    return redirect(url_for("customer.booking_details", booking_id=booking_id))
+
+
+@bp.route("/bookings/<int:booking_id>")
+@roles_required("customer")
+def booking_details(booking_id):
+    receipt = customer_bookings.receipt(get_db(), g.user, booking_id)
+    if receipt is None:
+        abort(404)              # not found, or someone else's: don't say which
+    return render_template("customer/booking.html", **receipt, hour_label=hour_label)
