@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}My bookings{% endblock %}
+
+{% macro when(b) -%}
+  {{ b.booking_date | long_date }}, {{ hour_label(b.start_hour) }} to {{ hour_label(b.end_hour) }}
+{%- endmacro %}
+
+{% block content %}
+<h1 class="page-title">My bookings</h1>
+
+<section aria-labelledby="upcoming-heading">
+  <h2 id="upcoming-heading">Upcoming</h2>
+  {% if upcoming %}
+    <ul class="card-grid">
+      {% for item in upcoming %}
+        {% set b, offer = item.booking, item.cancel_offer %}
+        <li class="card">
+          <h3><a href="{{ url_for('customer.booking_details', booking_id=b.id) }}">{{ b.location_name }} · {{ b.court_name }}</a></h3>
+          <p>{{ when(b) }}</p>
+          <p>{{ b.total_cents | peso }}</p>
+          {% if offer %}
+            <p class="hint">Cancel now for {{ offer.refund_cents | peso }} back as credit ({{ offer.percent }}%).</p>
+            <p><a class="btn btn-secondary btn-small" href="{{ url_for('customer.cancel', booking_id=b.id) }}">Cancel booking</a></p>
+          {% else %}
+            <p class="hint">Under way: it can no longer be cancelled.</p>
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p>No upcoming bookings. <a href="{{ url_for('customer.search') }}">Find a free court</a></p>
+  {% endif %}
+</section>
+
+<section aria-labelledby="past-heading">
+  <h2 id="past-heading">Past and cancelled</h2>
+  {% if past %}
+    <ul class="booking-list">
+      {% for b in past %}
+        <li>
+          <a href="{{ url_for('customer.booking_details', booking_id=b.id) }}">
+            <span>
+              <strong>{{ b.location_name }} · {{ b.court_name }}</strong><br>
+              <span class="muted">{{ when(b) }}</span>
+            </span>
+            <span class="booking-list-end">
+              <span class="badge status-{{ b.status }}">{{ b.status | replace("_", " ") | capitalize }}</span>
+              {{ b.total_cents | peso }}
+            </span>
+          </a>
+        </li>
+      {% endfor %}
+    </ul>
+    {% if past_count > past | length %}
+      <p class="muted">Showing your {{ past | length }} most recent of {{ past_count }} past bookings.</p>
+    {% endif %}
+  {% else %}
+    <p class="muted">Nothing here yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

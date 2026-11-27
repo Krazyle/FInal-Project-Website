@@ -34,6 +34,7 @@ from . import credits, pricing
 from .booking import booking_end, booking_start, get_booking
 from .db import write_transaction
 from .errors import BookingError
+from .filters import peso
 from .timeutil import format_ts
 
 STAFF_ROLES = ("front_desk", "manager", "admin")
@@ -118,14 +119,32 @@ def refund_preview(db, booking_id, actor, now, source=None, refund_percent=None)
     }
 
 
-def cancel_booking(db, booking_id, actor, now, reason=None, source=None, refund_percent=None):
+def check_expected_refund(refund, expected_refund_cents):
+    """
+    Like booking.check_expected_total, for cancelling: the cancel page shows
+    "you'll get ₱X back", then the customer confirms. If the refund changed in
+    between (e.g. the 24-hour mark passed, so 100% became 50%), refuse and
+    show the new amount instead of quietly refunding less. None: nothing shown.
+    """
+    if expected_refund_cents is not None and refund["refund_cents"] != expected_refund_cents:
+        raise BookingError(f"The refund changed while you were cancelling: it's now "
+                           f"{peso(refund['refund_cents'])} ({refund['percent']}%) instead of "
+                           f"{peso(expected_refund_cents)}. Please check it and confirm again.")
+
+
+def cancel_booking(db, booking_id, actor, now, reason=None, source=None, refund_percent=None,
+                   expected_refund_cents=None):
     """
     Cancel a booking and refund it, all in one transaction.
     Returns the refund details (same as refund_preview).
+    expected_refund_cents: the refund the page showed (see check_expected_refund).
     """
     with write_transaction(db):
         # The checks run inside the lock, so the booking can't change between
         # checking it and cancelling it.
+        if expected_refund_cents is not None:
+            check_expected_refund(refund_preview(db, booking_id, actor, now, source, refund_percent),
+                                  expected_refund_cents)
         return cancel_within_transaction(db, booking_id, actor, now, reason, source, refund_percent)
 
 

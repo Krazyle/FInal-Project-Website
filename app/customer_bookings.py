@@ -1,22 +1,70 @@
 """
 A customer's own bookings, as they see them (Day 5).
 
-Read-only. Step 4: one booking's receipt, for the confirmation page.
-Step 5 adds the "my bookings" list.
+Read-only (cancelling itself is cancellations.py):
+  my_bookings   the "My bookings" page: upcoming and past
+  receipt       one booking, with how it was paid and any refund
 
 Every function takes the customer and only returns THEIR bookings, so a
 page can never show someone else's booking by changing the number in the
 address.
 """
-from .booking import get_booking
+from . import cancellations
+from .booking import booking_end, get_booking
+from .errors import BookingError
+
+PAST_SHOWN = 20          # the "My bookings" page lists this many past bookings
 
 
-def receipt(db, user, booking_id):
+def cancel_offer(db, user, booking_id, now):
+    """
+    What cancelling right now would give back, from cancellations.refund_preview
+    (so the rule lives in one place), or None if this customer can't cancel it.
+    """
+    try:
+        return cancellations.refund_preview(db, booking_id, user, now)
+    except BookingError:
+        return None
+
+
+def my_bookings(db, user, now):
+    """
+    The customer's bookings:
+      upcoming     confirmed and not finished yet, soonest first, each with
+                   cancel_offer (None once it has started)
+      past         everything else (played, no-show, cancelled), newest
+                   first, at most PAST_SHOWN of them
+      past_count   how many past bookings there are in total
+    """
+    rows = db.execute(
+        """
+        SELECT b.*, c.name AS court_name, c.sport, c.location_id, l.name AS location_name
+        FROM bookings b
+        JOIN courts c    ON c.id = b.court_id
+        JOIN locations l ON l.id = c.location_id
+        WHERE b.user_id = ?
+        ORDER BY b.booking_date DESC, b.start_hour DESC, b.id DESC
+        """,
+        (user["id"],),
+    ).fetchall()
+    upcoming, past = [], []
+    for row in rows:
+        if row["status"] == "confirmed" and booking_end(row) > now:
+            upcoming.append({"booking": row, "cancel_offer": cancel_offer(db, user, row["id"], now)})
+        else:
+            past.append(row)
+    upcoming.reverse()                       # soonest first
+    return {"upcoming": upcoming, "past": past[:PAST_SHOWN], "past_count": len(past)}
+
+
+def receipt(db, user, booking_id, now):
     """
     One of the customer's bookings with how it was paid, or None if it
     doesn't exist or belongs to someone else:
       booking        get_booking() row (court, location, prices)
       credits_used_cents, charged_cents, payment_label, reference_no
+      refunded_cents what came back as credit if it was cancelled
+      cancel_offer   see cancel_offer() (None if it can't be cancelled now)
     """
     booking = get_booking(db, booking_id)
     if booking is None or booking["user_id"] != user["id"]:
@@ -33,8 +81,15 @@ def receipt(db, user, booking_id):
            WHERE p.booking_id = ?""",
         (booking_id,),
     ).fetchone()
+    refunded = db.execute(
+        """SELECT COALESCE(SUM(amount_cents), 0) FROM credit_transactions
+           WHERE booking_id = ? AND reason = 'cancellation_refund'""",
+        (booking_id,),
+    ).fetchone()[0]
     return {
         "booking": booking,
+        "refunded_cents": refunded,
+        "cancel_offer": cancel_offer(db, user, booking_id, now),
         "credits_used_cents": credits_used,
         "charged_cents": payment["amount_cents"] if payment else 0,
         "payment_label": payment["display_label"] if payment else None,

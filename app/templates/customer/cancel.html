@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Cancel booking #{{ booking.id }}{% endblock %}
+
+{% block content %}
+<div class="auth-card">
+  <h1>Cancel this booking?</h1>
+  <p><strong>{{ booking.location_name }} · {{ booking.court_name }}</strong><br>
+     {{ booking.booking_date | long_date }}, {{ hour_label(booking.start_hour) }} to {{ hour_label(booking.end_hour) }}</p>
+
+  {% if error %}
+    <div class="alert alert-error" role="alert">{{ error }}</div>
+  {% endif %}
+
+  {% if cancel_offer %}
+    <p>You'll get <strong>{{ cancel_offer.refund_cents | peso }}</strong> back as credit
+      ({{ cancel_offer.percent }}% of {{ booking.total_cents | peso }}{% if cancel_offer.percent == 100 %}, because it's {{ full_refund_hours }}+ hours before the start{% elif cancel_offer.percent > 0 %}, because it's less than {{ full_refund_hours }} hours before the start{% endif %}).
+      Credit never expires and is used first on your next booking.</p>
+    <form class="form" method="post">
+      {{ ui.csrf() }}
+      {# The refund shown above. If it changes before confirming, the cancellation is refused. #}
+      <input type="hidden" name="expected_refund_cents" value="{{ cancel_offer.refund_cents }}">
+      {{ ui.field("reason", "Why are you cancelling? (optional)", autocomplete="off") }}
+      <button class="btn btn-primary btn-block" type="submit">Yes, cancel it</button>
+    </form>
+  {% elif not error %}
+    <p>This booking can't be cancelled any more.</p>
+  {% endif %}
+  <p class="auth-switch"><a href="{{ url_for('customer.booking_details', booking_id=booking.id) }}">Keep my booking</a></p>
+</div>
+{% endblock %}

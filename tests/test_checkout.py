@@ -203,10 +203,10 @@ def test_customers_only_see_their_own_bookings(db, app):
 def test_receipt_reports_credit_and_payment(db):
     add_credit(db, ANA, 30000)
     booking_id, _ = booking.create_booking(db, user(db, ANA), 1, FRI, 18, 2, NOW)
-    r = customer_bookings.receipt(db, user(db, ANA), booking_id)
+    r = customer_bookings.receipt(db, user(db, ANA), booking_id, NOW)
     assert (r["credits_used_cents"], r["charged_cents"], r["payment_label"]) == \
         (30000, 70000, "GCash •••• 4567")
-    assert customer_bookings.receipt(db, user(db, BEN), booking_id) is None
+    assert customer_bookings.receipt(db, user(db, BEN), booking_id, NOW) is None
 
 
 def test_payment_method_errors_are_rule_errors():

@@ -2,15 +2,20 @@
 {% block title %}Booking #{{ booking.id }}{% endblock %}
 
 {% block content %}
-<h1 class="page-title">Booking #{{ booking.id }}</h1>
+<p class="back-link"><a href="{{ url_for('customer.my_bookings') }}">← My bookings</a></p>
+<h1>Booking #{{ booking.id }}</h1>
 
 <div class="checkout">
   <section class="card" aria-labelledby="booking-heading">
     <h2 id="booking-heading">{{ booking.location_name }} · {{ booking.court_name }}</h2>
-    <p><span class="badge">{{ booking.status | replace("_", " ") | capitalize }}</span></p>
+    <p><span class="badge status-{{ booking.status }}">{{ booking.status | replace("_", " ") | capitalize }}</span></p>
     <p><strong>{{ booking.booking_date | long_date }}</strong><br>
        {{ hour_label(booking.start_hour) }} to {{ hour_label(booking.end_hour) }}</p>
     <p><a href="{{ url_for('customer.location', location_id=booking.location_id) }}">About this location</a></p>
+    {% if cancel_offer %}
+      <p><a class="btn btn-secondary" href="{{ url_for('customer.cancel', booking_id=booking.id) }}">Cancel booking</a></p>
+      <p class="hint">Cancelling now gives {{ cancel_offer.refund_cents | peso }} back as credit ({{ cancel_offer.percent }}%).</p>
+    {% endif %}
   </section>
 
   <section class="card" aria-labelledby="paid-heading">
@@ -29,6 +34,12 @@
       {% endif %}
     </dl>
     {% if reference_no %}<p class="hint">Reference: {{ reference_no }}</p>{% endif %}
+    {% if booking.status == "cancelled" %}
+      <dl class="price-list">
+        <dt class="total">Refunded as credit ({{ booking.refund_percent }}%)</dt>
+        <dd class="total">{{ refunded_cents | peso }}</dd>
+      </dl>
+    {% endif %}
   </section>
 </div>
 {% endblock %}

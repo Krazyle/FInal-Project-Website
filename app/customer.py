@@ -10,11 +10,12 @@ from datetime import date
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from . import booking, config, customer_bookings, timeutil, venues
+from . import booking, cancellations, config, customer_bookings, timeutil, venues
 from .auth import roles_required, verified_required
 from .booking import hour_label
 from .db import get_db
 from .errors import BookingError, RuleError
+from .filters import peso
 
 bp = Blueprint("customer", __name__)
 
@@ -154,10 +155,48 @@ def checkout():
     return redirect(url_for("customer.booking_details", booking_id=booking_id))
 
 
+# --- My bookings and cancelling (Day 5 step 5) -----------------------------------------
+
+@bp.route("/my-bookings")
+@roles_required("customer")
+def my_bookings():
+    lists = customer_bookings.my_bookings(get_db(), g.user, timeutil.now())
+    return render_template("customer/my_bookings.html", **lists, hour_label=hour_label)
+
+
 @bp.route("/bookings/<int:booking_id>")
 @roles_required("customer")
 def booking_details(booking_id):
-    receipt = customer_bookings.receipt(get_db(), g.user, booking_id)
+    receipt = customer_bookings.receipt(get_db(), g.user, booking_id, timeutil.now())
     if receipt is None:
         abort(404)              # not found, or someone else's: don't say which
     return render_template("customer/booking.html", **receipt, hour_label=hour_label)
+
+
+@bp.route("/bookings/<int:booking_id>/cancel", methods=("GET", "POST"))
+@roles_required("customer")
+def cancel(booking_id):
+    """
+    GET: "You'll get ₱X back as credit. Cancel?" POST: cancel it. The refund
+    shown is sent back with the form, so a different refund is refused
+    (cancellations.check_expected_refund) instead of quietly given.
+    """
+    db, now = get_db(), timeutil.now()
+    receipt = customer_bookings.receipt(db, g.user, booking_id, now)
+    if receipt is None:
+        abort(404)
+    error, status = None, 200
+    if request.method == "POST":
+        try:
+            refund = cancellations.cancel_booking(
+                db, booking_id, g.user, now, reason=request.form.get("reason"),
+                expected_refund_cents=_whole_number(request.form.get("expected_refund_cents")))
+        except RuleError as e:
+            error, status = str(e), 422
+            receipt = customer_bookings.receipt(db, g.user, booking_id, now)   # the new figures
+        else:
+            flash(f"Booking cancelled. {peso(refund['refund_cents'])} was added to your credit."
+                  if refund["refund_cents"] else "Booking cancelled.", "success")
+            return redirect(url_for("customer.booking_details", booking_id=booking_id))
+    return render_template("customer/cancel.html", **receipt, error=error, hour_label=hour_label,
+                           full_refund_hours=config.FULL_REFUND_NOTICE_HOURS), status
