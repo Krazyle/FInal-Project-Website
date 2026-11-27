@@ -20,9 +20,12 @@
       <h2 id="{{ sport }}-heading">{{ label }} courts</h2>
       <ul class="card-grid">
         {% for court in sport_courts %}
-          <li class="card">
+          <li class="card{% if not court.is_active %} is-closed{% endif %}">
             <h3>{{ court.name }}</h3>
-            <p><span class="badge">{{ "Indoor" if court.is_indoor else "Outdoor" }}</span></p>
+            <p>
+              <span class="badge">{{ "Indoor" if court.is_indoor else "Outdoor" }}</span>
+              {% if not court.is_active %}<span class="badge badge-closed">Temporarily closed</span>{% endif %}
+            </p>
             <dl class="price-list">
               <dt>Weekdays</dt><dd>{{ court.weekday_rate_cents | peso }}/hour</dd>
               <dt>Weekends</dt><dd>{{ court.weekend_rate_cents | peso }}/hour</dd>

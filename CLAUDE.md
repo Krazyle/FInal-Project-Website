@@ -8,7 +8,7 @@ Rules learned while building the backend (Days 3–4). They exist to prevent two
 pages (Flask blueprints: auth, customer, desk, manager, admin) + templates
    ↓
 services: booking, cancellations, frontdesk, coupons, credits, payments,
-          courts, events, users, verification, analytics/*
+          courts, events, users, verification, venues, analytics/*
    ↓
 shared helpers: pricing, timeutil, errors, filters, db, config
 ```
@@ -34,6 +34,7 @@ Before writing a calculation or a check, search for an existing one and use it. 
 | Cancellation permissions and refunds | `cancellations.py` |
 | Which channel a booking came from | `analytics/channels.CHANNEL_SQL` |
 | Business numbers (limits, hours, peak hours, rainy months, codes) | `config.py` |
+| Which locations and courts customers see, and which can be booked | `venues.py` |
 | Changing whether a court is on or off | `courts._set_active` (updates `is_active` AND history together) |
 
 When two files must show the same number, add a **reconciliation test** that checks they agree (e.g. the locations add up to the total revenue, and the export's revenue column sums to the dashboard).

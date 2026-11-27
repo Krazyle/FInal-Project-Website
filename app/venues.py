@@ -1,0 +1,77 @@
+"""
+Locations and their courts, as customers see them (Day 5 step 1).
+
+Read-only: what the home page, the location page and the availability grid
+show. Adding courts and changing prices is in courts.py; the statistics for
+each location are in analytics/locations.py.
+
+What customers see, decided here in one place:
+  * a location is shown if it's active and has at least one court
+  * every court at it is shown; a turned-off court is marked "temporarily
+    closed", so customers know it exists and will be back. Why it's off
+    (the reason staff typed) is not shown.
+  * only courts that are ON can be booked: bookable_courts(), which the
+    availability grid uses. (booking.find_free_courts filters the same way
+    inside its search query; a test checks they agree.)
+"""
+
+
+def list_locations(db):
+    """
+    Every location shown to customers, by name, with:
+      tennis_courts, pickleball_courts  every court, including closed ones
+      open_courts                       how many are on right now
+      from_rate_cents                   cheapest weekday rate among the open
+                                        courts (None if all are closed)
+    """
+    # SUM(condition) counts the rows where the condition is true (1) in SQLite.
+    # MIN ignores NULLs, so the CASE leaves closed courts out of the cheapest rate.
+    return db.execute(
+        """
+        SELECT l.id, l.name, l.barangay, l.address,
+               SUM(c.sport = 'tennis')     AS tennis_courts,
+               SUM(c.sport = 'pickleball') AS pickleball_courts,
+               SUM(c.is_active)            AS open_courts,
+               MIN(CASE WHEN c.is_active = 1 THEN c.weekday_rate_cents END) AS from_rate_cents
+        FROM locations l
+        JOIN courts c ON c.location_id = l.id
+        WHERE l.is_active = 1
+        GROUP BY l.id
+        ORDER BY l.name
+        """
+    ).fetchall()
+
+
+def get_location(db, location_id):
+    """An active location's row, or None if it doesn't exist or is closed."""
+    return db.execute(
+        "SELECT * FROM locations WHERE id = ? AND is_active = 1", (location_id,)
+    ).fetchone()
+
+
+def all_courts(db, location_id):
+    """Every court at a location, open or closed: tennis first, then by name."""
+    return db.execute(
+        "SELECT * FROM courts WHERE location_id = ? ORDER BY sport DESC, name",
+        (location_id,),
+    ).fetchall()
+
+
+def bookable_courts(db, location_id):
+    """The courts at a location that are on, so can be booked; same order."""
+    return [court for court in all_courts(db, location_id) if court["is_active"]]
+
+
+def location_details(db, location_id):
+    """
+    Everything the location page shows: {"location": row, "courts": [...]},
+    each court with is_active (0 = temporarily closed). None if the location
+    isn't shown to customers (so it matches list_locations).
+    """
+    location = get_location(db, location_id)
+    if location is None:
+        return None
+    courts = all_courts(db, location_id)
+    if not courts:
+        return None
+    return {"location": location, "courts": courts}

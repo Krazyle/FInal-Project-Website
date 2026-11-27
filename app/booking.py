@@ -14,7 +14,7 @@ creating a booking (step 2). Cancelling is in cancellations.py.
 """
 from datetime import datetime, time, timedelta
 
-from . import config, coupons, credits, locations, payments, pricing
+from . import config, coupons, credits, payments, pricing, venues
 from .db import write_transaction
 from .errors import BookingError, CouponError  # noqa: F401  (re-exported for pages)
 from .filters import peso
@@ -127,11 +127,11 @@ def day_availability(db, location_id, day, now):
       "unavailable"  already started, or the date can't be booked online
     Returns None if the location doesn't exist or is closed.
     """
-    location = locations.get_location(db, location_id)
+    location = venues.get_location(db, location_id)
     if location is None:
         return None
 
-    courts = locations.bookable_courts(db, location_id)
+    courts = venues.bookable_courts(db, location_id)
     # One query for all of the day's bookings at this location, rather
     # than one query per court.
     rows = db.execute(
