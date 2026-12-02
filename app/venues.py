@@ -16,6 +16,28 @@ What customers see, decided here in one place:
 """
 
 
+# Responsive WebP photos in static/img/ (<slug>-sm.webp and <slug>-lg.webp).
+# Each Makati location has its own photo; unknown names (e.g. test fixtures) fall back to "hero".
+LOCATION_PHOTOS = {
+    "Poblacion":   {"slug": "poblacion",   "alt": "Blue hard-court tennis courts at Poblacion"},
+    "Salcedo":     {"slug": "salcedo",     "alt": "Outdoor blue tennis courts framed by high-rise towers near Salcedo"},
+    "Legaspi":     {"slug": "legaspi",     "alt": "Illuminated outdoor pickleball courts at Legaspi"},
+    "Urdaneta":    {"slug": "urdaneta",    "alt": "Tree-lined blue pickleball courts at Urdaneta"},
+    "Magallanes":  {"slug": "magallanes",  "alt": "Sunlit outdoor blue tennis hard court at Magallanes"},
+    "Dasmariñas":  {"slug": "dasmarinas",  "alt": "Club tennis court surrounded by trees at Dasmariñas"},
+    "San Antonio": {"slug": "san-antonio", "alt": "Covered indoor pickleball court facility at San Antonio"},
+    "Palanan":     {"slug": "palanan",     "alt": "Outdoor hard-court surrounded by greenery at Palanan"},
+    "Guadalupe":   {"slug": "guadalupe",   "alt": "Pickleball paddle and ball on a blue-and-green hard court at Guadalupe"},
+    "Bangkal":     {"slug": "bangkal",     "alt": "Overhead view of a court and net at Bangkal"},
+}
+DEFAULT_PHOTO = {"slug": "hero", "alt": "Illuminated outdoor tennis and pickleball courts at dusk"}
+
+
+def photo_for(name):
+    """Photo slug and alt text for one location name (falls back to hero)."""
+    return LOCATION_PHOTOS.get(name, DEFAULT_PHOTO)
+
+
 def list_locations(db):
     """
     Every location shown to customers, by name, with:

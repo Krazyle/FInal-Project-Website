@@ -3,6 +3,12 @@
 
 {% block content %}
 <section class="hero hero-home">
+  <img class="hero-photo"
+       src="{{ url_for('static', filename='img/hero-lg.webp') }}"
+       srcset="{{ url_for('static', filename='img/hero-sm.webp') }} 768w,
+               {{ url_for('static', filename='img/hero-lg.webp') }} 1440w"
+       sizes="(max-width: 768px) 100vw, 1120px"
+       alt="" width="1440" height="640" decoding="async">
   <div class="hero-content">
     <p class="hero-eyebrow">{{ locations | length }} Makati locations · Tennis &amp; Pickleball</p>
     <h1>Tennis and pickleball courts across Makati</h1>
@@ -17,9 +23,15 @@
   <h2 id="locations-heading">Our locations</h2>
   <ul class="card-grid">
     {% for loc in locations %}
+      {% set photo = photo_for(loc.name) %}
       <li class="card location-card">
         <a class="location-thumb-link" href="{{ url_for('customer.location', location_id=loc.id) }}" tabindex="-1" aria-hidden="true">
           <div class="location-thumb">
+            <img src="{{ url_for('static', filename='img/' ~ photo.slug ~ '-sm.webp') }}"
+                 srcset="{{ url_for('static', filename='img/' ~ photo.slug ~ '-sm.webp') }} 640w,
+                         {{ url_for('static', filename='img/' ~ photo.slug ~ '-lg.webp') }} 1280w"
+                 sizes="(max-width: 600px) 100vw, (max-width: 960px) 50vw, 360px"
+                 alt="{{ photo.alt }}" width="640" height="360" loading="lazy" decoding="async">
             <span class="location-thumb-tag">{{ loc.barangay }}</span>
           </div>
         </a>

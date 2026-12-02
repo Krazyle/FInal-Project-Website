@@ -111,3 +111,15 @@ def test_a_location_with_no_tennis_shows_no_tennis_section(client):
 
 def test_unknown_location_is_a_404(client):
     assert client.get("/locations/99").status_code == 404
+
+
+def test_every_location_photo_has_phone_and_desktop_webp_files(client):
+    from pathlib import Path
+    img_dir = Path(__file__).resolve().parent.parent / "app" / "static" / "img"
+    slugs = {venues.DEFAULT_PHOTO["slug"]} | {p["slug"] for p in venues.LOCATION_PHOTOS.values()}
+    for slug in slugs:
+        assert (img_dir / f"{slug}-sm.webp").is_file()
+        assert (img_dir / f"{slug}-lg.webp").is_file()
+    # Unknown fixture names fall back to hero cleanly.
+    assert venues.photo_for("Alpha")["slug"] == "hero"
+    assert "/static/img/hero-sm.webp" in client.get("/").get_data(as_text=True)

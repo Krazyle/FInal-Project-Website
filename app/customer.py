@@ -23,7 +23,8 @@ bp = Blueprint("customer", __name__)
 
 @bp.route("/")
 def index():
-    return render_template("customer/index.html", locations=venues.list_locations(get_db()))
+    return render_template("customer/index.html", locations=venues.list_locations(get_db()),
+                           photo_for=venues.photo_for)
 
 
 @bp.route("/locations/<int:location_id>")
@@ -31,7 +32,8 @@ def location(location_id):
     details = venues.location_details(get_db(), location_id)
     if details is None:
         abort(404)
-    return render_template("customer/location.html", **details, hour_label=hour_label)
+    return render_template("customer/location.html", **details, hour_label=hour_label,
+                           photo=venues.photo_for(details["location"]["name"]))
 
 
 SPORTS = ("tennis", "pickleball")

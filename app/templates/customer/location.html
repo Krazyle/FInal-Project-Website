@@ -18,8 +18,13 @@
   {% endif %}
 </section>
 
-{# Space for the location's photo (Day 7 step 2). #}
-<div class="photo-placeholder" aria-hidden="true"></div>
+<figure class="location-banner">
+  <img src="{{ url_for('static', filename='img/' ~ photo.slug ~ '-lg.webp') }}"
+       srcset="{{ url_for('static', filename='img/' ~ photo.slug ~ '-sm.webp') }} 640w,
+               {{ url_for('static', filename='img/' ~ photo.slug ~ '-lg.webp') }} 1280w"
+       sizes="(max-width: 640px) 100vw, 1120px"
+       alt="{{ photo.alt }}" width="1280" height="720" decoding="async">
+</figure>
 
 {% for sport, label in [("tennis", "Tennis"), ("pickleball", "Pickleball")] %}
   {% set sport_courts = courts | selectattr("sport", "equalto", sport) | list %}
