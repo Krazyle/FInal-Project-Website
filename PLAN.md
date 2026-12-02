@@ -211,7 +211,7 @@ Day 3 runs one step at a time. Each step is reviewed before the next one starts.
 | 3 | **Booking logic** (`app/booking.py` and related), one step at a time:<br>1. availability, price quotes, search across locations, booking rule checks<br>2. creating a booking: coupon checks, then credits, then payment, without double-booking<br>3. cancellations and refunds (customer 24-hour rule, staff 100%, cash refunds for shared walk-ins)<br>4. front desk: check-in and undo, automatic no-shows, walk-ins and cash<br>5. staff credits, turning a court off (cancels its bookings with 100% refunds) | Backend |
 | 4 | **Analytics and management logic**, one step at a time:<br>1. date ranges, revenue, headline figures with period comparison<br>2. utilization and the peak-hours heatmap<br>3. customers, cancellations and no-shows<br>4. coupons, credits, channels, seasons, location comparison<br>5. CSV export<br>6. management: staff accounts, holidays and events, coupons, courts and prices, profile changes | Backend |
 | ✅ 5 | **Customer pages:** location page, availability grid, search, checkout, my bookings, profile, payment methods, credits.<br>Plus three small read-only services the pages need, each written just before its page, since pages contain no SQL (CLAUDE.md rule 1): `venues.py` (locations and their courts as customers see them; moves the home page's SQL out of `customer.py`; named so it isn't confused with `analytics/locations.py`), `customer_bookings.py`, a customer's own bookings (the receipt on the confirmation page; upcoming vs past, using `booking_start`), and a customer's spending (following `common.KEPT_REVENUE`, so it agrees with the dashboards). No new tables or rules.<br>The look is a **plain base, not the final design** (that's Day 7). | Frontend (+ small reads) |
-| 6 | **Staff pages:** front desk, manager, admin, and the Chart.js dashboards | Frontend |
+| ✅ 6 | **Staff pages:** front desk, manager, admin, and the Chart.js dashboards | Frontend |
 | 7 | Pick the design, photos, phone testing, final upload, README for graders | Frontend + release |
 
 There's no spare day left, so the due date (about Tue 1 Dec) needs confirming.
@@ -240,12 +240,12 @@ Management logic goes next to what it manages: coupons → `coupons.py`, courts 
 1. **Cancelling a booking under the shared walk-in account:** only staff can do it, for a booking made by mistake, with a reason. The cash is handed back at the counter and recorded in `cash_refunds`, so revenue stays correct. No credit is given.
 2. **Coupons:** walk-ins under the shared walk-in account **can't** use coupons. Walk-ins booked under their own account can.
 
-## 7. Handoff: where we are (Day 6 in progress, Wed 2 Dec)
+## 7. Handoff: where we are (Day 6 complete, Wed 2 Dec)
 
-Read this, HANDOFF.md (notes for a new tool), CLAUDE.md (how code is written) and the sections above (business decisions) before continuing. **Next: Day 6 step 6** (wait for the user's "Start step 6").
+Read this, HANDOFF.md (notes for a new tool), CLAUDE.md (how code is written) and the sections above (business decisions) before continuing. **Next: Day 7** (design, WebP photos, phone testing, release & README — wait for the user's go-ahead).
 
 ### State
-- **Days 1–5 are done,** and **Day 6 steps 1, 2a, 2b, 3, 4a, 4b and 5 are done.** **783 tests pass.** Ready to commit on `main`.
+- **Days 1–6 are done.** **783 tests pass.** Ready to push Steps 5–6 to GitHub.
 - **The live site is behind.** On PythonAnywhere: `git pull`, then `python seed.py` (the database structure changed since Day 2), then Reload on the Web tab. The free account must be extended before about **24 Dec**.
 - **Customer pages (Day 5)** are all in `customer.py`, templates in `templates/customer/`. Services: `venues.py`, `customer_bookings.py`, and the sign-up/verify/reset functions in `users.py`.
 - **Front desk pages (Day 6 step 1)** are in `desk.py`, templates in `templates/desk/`. New service functions in `frontdesk.py` (`booking_for_desk`, `find_bookings`, `find_customer`, `walk_in_summary`, the shared `DESK_BOOKING_SQL`) and `cancellations.staff_options`. `booking.latest_start` and `booking.ENDS_AT_SQL` hold the "which hour can still be sold" and "when a booking ends" rules once.
@@ -272,7 +272,7 @@ The services all exist and are tested; Day 6 is mostly pages. Decided with the u
 3. ✅ **Long ranges and downloads** (done 2 Dec): a loading popup while a slow dashboard loads (whole-business queries or ranges over 90 days), plus streaming CSV downloads through `/dashboard/export/<name>` (`analytics/export.py`: `section_csv`, `bookings_csv`, `filename`) fetched via JS (`static/js/dashboard.js`) so the popup closes when the file is ready.
 4. ✅ **Manager pages** (done 2 Dec in 4a + 4b): courts on/off at their location (`courts.turn_off_preview` shows upcoming bookings first), local events (`events.*`), location coupons (`coupons.*` with `history` and eligible customers), give credit (`credits.give_staff_credit` + recent list), front desk accounts (`users.create_staff_account`, `set_staff_active`, `list_staff`), and finding/cancelling bookings with any refund % (0–100%, shared `desk/cancel.html` + `cancellations.parse_refund_percent`).
 5. ✅ **Admin pages** (done 2 Dec): all-location management at `/admin/` (`admin.py`, `templates/admin/*`) — courts & prices (`courts.add_court`, `update_court`, `history`, `describe_history`, on/off), holidays & local events (plus live multiplier price preview on both admin and manager event forms), coupons across all locations including moving scope between business-wide and one location (with location names in history), give credit (whole business or one location), manager & front desk accounts, and finding/cancelling bookings across all locations (with 0–100% custom refund).
-6. **(Next.) Day check:** each role's journey in the browser; break checks.
+6. ✅ **Day check** (done 2 Dec): walked through every role's journey in the browser on a copy DB at `127.0.0.1:5001` (visitor, customer, front desk, manager, admin — plus cross-role 403 checks and logout) and ran 5 cross-role break checks (`auth.roles_required`, `dashboard.scope`, `desk.walk_in` price guard, `cancellations.CAN_SET_REFUND`, `courts._set_active`). All passed with no bugs found.
 
 Day 6 is the biggest day; if it runs over, steps 4–5 can share Day 7 with the design work.
 
