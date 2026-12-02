@@ -277,10 +277,13 @@ def set_staff_active(db, actor, user_id, active):
         db.execute("UPDATE users SET is_active = ? WHERE id = ?", (int(active), user_id))
 
 
-def list_staff(db, actor):
-    """The staff this actor manages: the admin sees all, a manager their front desk."""
+def list_staff(db, actor, location_id=None):
+    """The staff this actor manages: the admin sees all (or one location), a manager their front desk."""
     if actor["role"] == "admin":
-        sql, params = "u.role IN ('manager', 'front_desk')", []
+        if location_id is not None:
+            sql, params = "u.role IN ('manager', 'front_desk') AND u.location_id = ?", [location_id]
+        else:
+            sql, params = "u.role IN ('manager', 'front_desk')", []
     elif actor["role"] == "manager":
         sql, params = "u.role = 'front_desk' AND u.location_id = ?", [actor["location_id"]]
     else:

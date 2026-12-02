@@ -1,0 +1,14 @@
+{# The admin's own tabs, at the top of each admin page. #}
+<p class="muted desk-location">Admin · All locations</p>
+<nav class="filter-tabs" aria-label="Admin">
+  {% for endpoint, label in [
+    ("admin.home", "Courts & prices"),
+    ("admin.events_list", "Holidays & events"),
+    ("admin.coupons_list", "Coupons"),
+    ("admin.credits_page", "Give credit"),
+    ("admin.staff_list", "Staff"),
+    ("admin.bookings", "Cancel a booking"),
+  ] %}
+    <a href="{{ url_for(endpoint) }}" {% if request.endpoint == endpoint %}aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>

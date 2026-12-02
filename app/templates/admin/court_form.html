@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+{% include "admin/_nav.html" %}
+<div class="auth-card">
+  <h1>{{ title }}</h1>
+  {% if court %}
+    <p class="muted">
+      {{ court.location_name }} · {{ court.sport | capitalize }} · {{ "Indoor" if court.is_indoor else "Outdoor" }}<br>
+      Sport, location and indoor/outdoor can't be changed so past statistics stay accurate — add a new court and turn this one off instead.
+    </p>
+  {% else %}
+    <p class="muted">New courts open straight away and count in statistics from now on.</p>
+  {% endif %}
+
+  {% if error %}
+    <div class="alert alert-error" role="alert">{{ error }}</div>
+  {% endif %}
+
+  <form class="form" method="post">
+    {{ ui.csrf() }}
+    {% if not court %}
+      <div class="field">
+        <label for="location_id">Location</label>
+        <select id="location_id" name="location_id" required>
+          <option value="">Choose a location…</option>
+          {% for loc in locations %}
+            <option value="{{ loc.id }}" {% if form.location_id == (loc.id | string) %}selected{% endif %}>{{ loc.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="sport">Sport</label>
+        <select id="sport" name="sport">
+          <option value="tennis" {% if form.sport == "tennis" %}selected{% endif %}>Tennis</option>
+          <option value="pickleball" {% if form.sport == "pickleball" %}selected{% endif %}>Pickleball</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="is_indoor">Indoor or outdoor</label>
+        <select id="is_indoor" name="is_indoor">
+          <option value="0" {% if form.is_indoor != "1" %}selected{% endif %}>Outdoor</option>
+          <option value="1" {% if form.is_indoor == "1" %}selected{% endif %}>Indoor</option>
+        </select>
+      </div>
+    {% endif %}
+
+    {{ ui.field("name", "Court name", value=form.name, required=true, autocomplete="off",
+                hint="e.g. Pickleball 4 (must be unique within the location).") }}
+    {{ ui.field("weekday_rate", "Weekday rate (pesos/hour)", value=form.weekday_rate, required=true,
+                inputmode="decimal", hint="e.g. 500 or 550.50") }}
+    {{ ui.field("weekend_rate", "Weekend rate (pesos/hour)", value=form.weekend_rate, required=true,
+                inputmode="decimal", hint="e.g. 650 or 700") }}
+
+    <button class="btn btn-primary btn-block" type="submit">{{ submit_label }}</button>
+  </form>
+
+  <p class="auth-switch"><a href="{{ url_for('admin.home') }}">Back to courts</a></p>
+</div>
+{% endblock %}

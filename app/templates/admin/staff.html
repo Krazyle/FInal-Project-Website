@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Admin: Staff accounts{% endblock %}
+
+{% block content %}
+{% include "admin/_nav.html" %}
+<h1 class="page-title">Staff accounts</h1>
+<p class="muted">Invite location managers and front desk staff. New accounts receive an invite code and choose their own password on the Forgot password page. Deactivating an account logs them out while keeping their history.</p>
+
+<div class="checkout">
+  <section class="card" aria-labelledby="invite-staff-heading">
+    <h2 id="invite-staff-heading">Invite staff</h2>
+    {% if error %}
+      <div class="alert alert-error" role="alert">{{ error }}</div>
+    {% endif %}
+    <form class="form" method="post">
+      {{ ui.csrf() }}
+      <div class="field">
+        <label for="role">Role</label>
+        <select id="role" name="role">
+          <option value="manager" {% if form.role == "manager" %}selected{% endif %}>Manager</option>
+          <option value="front_desk" {% if form.role == "front_desk" %}selected{% endif %}>Front desk</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="location_id">Location</label>
+        <select id="location_id" name="location_id" required>
+          <option value="">Choose a location…</option>
+          {% for loc in active_locations %}
+            <option value="{{ loc.id }}" {% if form.location_id == (loc.id | string) %}selected{% endif %}>{{ loc.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {{ ui.field("full_name", "Full name", value=form.full_name, required=true, autocomplete="off") }}
+      {{ ui.field("email", "Work email", type="email", value=form.email, required=true, autocomplete="off") }}
+      {{ ui.field("phone", "Mobile number (optional)", value=form.phone, autocomplete="off",
+                  hint="11-digit PH mobile, e.g. 0917 123 4567") }}
+      <button class="btn btn-primary btn-block" type="submit">Send invite</button>
+    </form>
+  </section>
+
+  <section class="card" aria-labelledby="staff-list-heading">
+    <h2 id="staff-list-heading">Current accounts</h2>
+    <form class="form dashboard-filter" method="get" data-auto-update>
+      <div class="field">
+        <label for="filter-location">Location</label>
+        <select id="filter-location" name="location">
+          <option value="">All locations</option>
+          {% for loc in all_locations %}
+            <option value="{{ loc.id }}" {% if selected_location == loc.id %}selected{% endif %}>{{ loc.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button class="btn btn-secondary no-js-only" type="submit">Filter</button>
+    </form>
+    {% if staff %}
+      <ul class="desk-list">
+        {% for s in staff %}
+          <li class="desk-booking">
+            <div class="desk-booking-main">
+              <p class="desk-booking-time">{{ s.full_name }}</p>
+              <p class="muted">{{ s.location_name }} · {{ s.email }}{% if s.phone %} · {{ s.phone }}{% endif %}</p>
+              <p class="desk-badges">
+                <span class="badge">{{ "Manager" if s.role == "manager" else "Front desk" }}</span>
+                {% if s.is_active %}
+                  <span class="badge status-checked-in">Active</span>
+                {% else %}
+                  <span class="badge status-cancelled">Deactivated</span>
+                {% endif %}
+              </p>
+            </div>
+            <div class="desk-actions">
+              <form method="post" action="{{ url_for('admin.toggle_staff', user_id=s.id) }}">
+                {{ ui.csrf() }}
+                <input type="hidden" name="active" value="{{ '0' if s.is_active else '1' }}">
+                <button class="btn btn-secondary btn-small" type="submit">
+                  {{ "Deactivate" if s.is_active else "Reactivate" }}
+                </button>
+              </form>
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted">No staff accounts match this filter.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

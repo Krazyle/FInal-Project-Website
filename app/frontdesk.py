@@ -41,13 +41,14 @@ MATCHES_SHOWN = 20          # most bookings find_bookings returns
 # phone typed at the counter; otherwise the account's own. Used by every
 # list on the front desk page, so they all show customers the same way.
 DESK_BOOKING_SQL = """
-    SELECT b.*, c.name AS court_name, c.sport, c.location_id,
+    SELECT b.*, c.name AS court_name, c.sport, c.location_id, l.name AS location_name,
            COALESCE(b.walk_in_name, u.full_name) AS customer_name,
            COALESCE(b.walk_in_phone, u.phone)    AS customer_phone,
            u.email AS customer_email, u.role AS owner_role
     FROM bookings b
-    JOIN courts c ON c.id = b.court_id
-    JOIN users u  ON u.id = b.user_id
+    JOIN courts c    ON c.id = b.court_id
+    JOIN locations l ON l.id = c.location_id
+    JOIN users u     ON u.id = b.user_id
 """
 
 
@@ -114,14 +115,17 @@ def _like_pattern(text):
     return f"%{escaped}%"
 
 
-def find_bookings(db, actor, text, now):
+def find_bookings(db, actor, text, now, location_id=None):
     """
-    Bookings at the actor's location that are confirmed and haven't ended,
-    matching what was typed: a booking number ("123" or "#123"), part of the
-    customer's name, or their full email or mobile number. Soonest first, at
-    most MATCHES_SHOWN. Raises BookingError if nothing was typed.
+    Bookings that are confirmed and haven't ended, matching what was typed:
+    a booking number ("123" or "#123"), part of the customer's name, or their
+    full email or mobile number. Soonest first, at most MATCHES_SHOWN.
+    Front desk and managers are always scoped to their own location; the admin
+    searches all locations (or one location if location_id is given).
+    Raises BookingError if nothing was typed.
     """
-    _check_staff_at(actor, actor["location_id"])
+    scope_location = location_id if actor["role"] == "admin" else actor["location_id"]
+    _check_staff_at(actor, scope_location)
     text = (text or "").strip()
     if not text:
         raise BookingError("Type a booking number, or the customer's name, email or mobile number.")
@@ -130,15 +134,15 @@ def find_bookings(db, actor, text, now):
     return db.execute(
         # ENDS_AT_SQL is fixed text from booking.py, not user input.
         DESK_BOOKING_SQL + f"""
-        WHERE c.location_id = ? AND b.status = 'confirmed' AND {ENDS_AT_SQL} > ?
+        WHERE (? IS NULL OR c.location_id = ?) AND b.status = 'confirmed' AND {ENDS_AT_SQL} > ?
           AND (b.id = ?
                OR COALESCE(b.walk_in_name, u.full_name) LIKE ? ESCAPE '\\'
                OR u.email = ?
                OR COALESCE(b.walk_in_phone, u.phone) = ?)
-        ORDER BY b.booking_date, b.start_hour, c.name
+        ORDER BY b.booking_date, b.start_hour, l.name, c.name
         LIMIT ?
         """,
-        (actor["location_id"], format_ts(now), booking_id, _like_pattern(text),
+        (scope_location, scope_location, format_ts(now), booking_id, _like_pattern(text),
          normalize_email(text), normalize_phone(text), MATCHES_SHOWN),
     ).fetchall()
 

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Coupon history: {{ coupon.code }}{% endblock %}
+
+{% block content %}
+{% include "admin/_nav.html" %}
+<div class="page-head">
+  <h1 class="page-title">History: {{ coupon.code }}</h1>
+  <a class="btn btn-secondary btn-small" href="{{ url_for('admin.coupons_list') }}">Back to coupons</a>
+</div>
+<p class="muted">
+  {{ coupon.location_name }} · Used {{ coupon.uses }} time{{ "s" if coupon.uses != 1 }} ·
+  {{ "Active" if coupon.is_active else "Off" }}
+</p>
+
+{% if entries %}
+  <ul class="desk-list">
+    {% for entry in entries %}
+      <li class="desk-booking">
+        <div class="desk-booking-main">
+          <p class="desk-booking-time">
+            {{ entry.action | replace("_", " ") | capitalize }}
+            <span class="muted">· {{ entry.changed_at }} · {{ entry.changed_by_name }} ({{ entry.role }})</span>
+          </p>
+          {% if entry.lines %}
+            <ul class="history-lines">
+              {% for line in entry.lines %}
+                <li>{{ line }}</li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p>No changes logged for this coupon yet.</p>
+{% endif %}
+{% endblock %}

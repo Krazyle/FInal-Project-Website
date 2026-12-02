@@ -28,15 +28,25 @@ about a broken net or a flooded court), and the admin for any court.
 """
 import json
 
+from . import pricing
 from .cancellations import cancel_within_transaction
 from .db import write_transaction
 from .errors import CourtError
+from .filters import peso
 from .timeutil import format_ts
 
 CAN_TURN_COURTS_ON_OFF = ("manager", "admin")
 LOGGED_FIELDS = ("location_id", "name", "sport", "is_indoor", "weekday_rate_cents", "weekend_rate_cents")
 EDITABLE = ("name", "weekday_rate_cents", "weekend_rate_cents")
 FIXED = ("sport", "location_id", "is_indoor")     # can't change after the court is added
+FIELD_LABELS = {
+    "location_id": "Location",
+    "name": "Name",
+    "sport": "Sport",
+    "is_indoor": "Setting",
+    "weekday_rate_cents": "Weekday rate",
+    "weekend_rate_cents": "Weekend rate",
+}
 
 
 # --- Adding courts, names and prices (admin only) ----------------------------------------
@@ -150,6 +160,52 @@ def history(db, court_id):
            FROM court_status_changes s JOIN users u ON u.id = s.changed_by
            WHERE s.court_id = ?""", (court_id,))]
     return sorted(edits + switches, key=lambda r: r["changed_at"], reverse=True)
+
+
+def parse_rate(text):
+    """Turn a typed hourly peso rate into integer centavos, or None if blank; raises CourtError."""
+    try:
+        return pricing.parse_pesos(text)
+    except ValueError as e:
+        raise CourtError(str(e)) from None
+
+
+def _fmt_field(key, value, location_names):
+    if value is None:
+        return "none"
+    if key in ("weekday_rate_cents", "weekend_rate_cents"):
+        return f"{peso(value)}/hr"
+    if key == "is_indoor":
+        return "Indoor" if value else "Outdoor"
+    if key == "sport":
+        return str(value).capitalize()
+    if key == "location_id" and location_names is not None:
+        return location_names.get(value, f"Location #{value}")
+    return str(value)
+
+
+def describe_history(entries, location_names=None):
+    """Format court history rows into readable bullet lines (no money maths in templates)."""
+    out = []
+    for entry in entries:
+        details = entry["details"]
+        lines = []
+        if "reason" in details:
+            lines.append(f"Reason: {details['reason']}")
+        for key, value in details.items():
+            if key == "reason" or not (isinstance(value, list) and len(value) == 2):
+                continue
+            label = FIELD_LABELS.get(key, key)
+            old_val, new_val = value
+            if entry["action"] == "created" or old_val is None:
+                lines.append(f"{label}: {_fmt_field(key, new_val, location_names)}")
+            else:
+                lines.append(
+                    f"{label}: {_fmt_field(key, old_val, location_names)} → "
+                    f"{_fmt_field(key, new_val, location_names)}"
+                )
+        out.append({**entry, "lines": lines})
+    return out
 
 
 def list_courts(db, location_id=None):

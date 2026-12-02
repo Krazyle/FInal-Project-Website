@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Admin: Courts &amp; prices{% endblock %}
+
+{% block content %}
+{% include "admin/_nav.html" %}
+<div class="page-head">
+  <h1 class="page-title">Courts &amp; prices</h1>
+  <a class="btn btn-primary btn-small" href="{{ url_for('admin.new_court') }}">Add court</a>
+</div>
+<p class="muted">Add courts, update names and hourly rates (existing bookings keep the price they were made at), view change history, or turn courts off and on.</p>
+
+<form class="form dashboard-filter" method="get" data-auto-update>
+  <div class="field">
+    <label for="location">Location</label>
+    <select id="location" name="location">
+      <option value="">All locations</option>
+      {% for loc in locations %}
+        <option value="{{ loc.id }}" {% if selected_location == loc.id %}selected{% endif %}>{{ loc.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <button class="btn btn-secondary no-js-only" type="submit">Filter</button>
+</form>
+
+{% if courts %}
+  <ul class="desk-list">
+    {% for c in courts %}
+      <li class="desk-booking">
+        <div class="desk-booking-main">
+          <p class="desk-booking-time">{{ c.location_name }} · {{ c.name }}</p>
+          <p class="muted">
+            {{ c.sport | capitalize }} · {{ "Indoor" if c.is_indoor else "Outdoor" }} ·
+            Weekday {{ c.weekday_rate_cents | peso }}/hr · Weekend {{ c.weekend_rate_cents | peso }}/hr
+          </p>
+          <p class="desk-badges">
+            {% if c.is_active %}
+              <span class="badge status-checked-in">Open</span>
+            {% else %}
+              <span class="badge badge-closed">Temporarily closed</span>
+            {% endif %}
+          </p>
+        </div>
+        <div class="desk-actions">
+          <a class="btn btn-secondary btn-small" href="{{ url_for('admin.edit_court', court_id=c.id) }}">Edit</a>
+          <a class="btn btn-secondary btn-small" href="{{ url_for('admin.court_history', court_id=c.id) }}">History</a>
+          {% if c.is_active %}
+            <a class="btn btn-secondary btn-small" href="{{ url_for('admin.turn_off_court', court_id=c.id) }}">Turn off…</a>
+          {% else %}
+            <form method="post" action="{{ url_for('admin.turn_on_court', court_id=c.id) }}">
+              {{ ui.csrf() }}
+              <button class="btn btn-primary btn-small" type="submit">Turn back on</button>
+            </form>
+          {% endif %}
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p>No courts found for this location.</p>
+{% endif %}
+{% endblock %}

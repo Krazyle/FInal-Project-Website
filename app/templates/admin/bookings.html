@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Admin: Cancel a booking{% endblock %}
+
+{% block content %}
+{% include "admin/_nav.html" %}
+<h1 class="page-title">Find a booking to cancel</h1>
+<p class="muted">Search across all locations for any booking that hasn't ended yet, and cancel with any refund from 0% to 100%.</p>
+
+{# POST, so customers' names and phone numbers never end up in the address bar. #}
+<form class="form dashboard-filter" method="post">
+  {{ ui.csrf() }}
+  <div class="field">
+    <label for="location_id">Location</label>
+    <select id="location_id" name="location_id">
+      <option value="">All locations</option>
+      {% for loc in locations %}
+        <option value="{{ loc.id }}" {% if selected_location == loc.id %}selected{% endif %}>{{ loc.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  {{ ui.field("q", "Booking number, or the customer's name, email or mobile number",
+              value=text, error=error, autocomplete="off",
+              hint="Shows confirmed bookings that haven't ended yet.") }}
+  <button class="btn btn-primary" type="submit">Find</button>
+</form>
+
+{% if results is not none %}
+  <h2>{{ results | length }} match{{ "es" if results | length != 1 }}</h2>
+  {% if results %}
+    <ul class="desk-list">
+      {% for b in results %}
+        <li class="desk-booking" id="booking-{{ b.id }}">
+          <div class="desk-booking-main">
+            <p class="desk-booking-time">
+              {{ b.booking_date | long_date }}, {{ hour_label(b.start_hour) }} to {{ hour_label(b.end_hour) }}
+              · {{ b.location_name }} · {{ b.court_name }}
+            </p>
+            <p><strong>{{ b.customer_name }}</strong>
+              {% if b.customer_phone %}<span class="muted">· {{ b.customer_phone }}</span>{% endif %}
+              <span class="muted">· #{{ b.id }} · {{ b.total_cents | peso }}</span></p>
+          </div>
+          <div class="desk-actions">
+            <a class="btn btn-secondary btn-small" href="{{ url_for('admin.cancel_booking', booking_id=b.id) }}">Cancel…</a>
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
+    {% if results | length == limit %}
+      <p class="hint">Showing the first {{ limit }}. Narrow by location or type more of the name.</p>
+    {% endif %}
+  {% else %}
+    <p>No upcoming bookings match “{{ text }}”.</p>
+  {% endif %}
+{% endif %}
+{% endblock %}

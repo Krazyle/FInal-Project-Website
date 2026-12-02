@@ -22,7 +22,9 @@ including ones already in use, for flexibility in emergencies:
 """
 import json
 import re
+from datetime import date
 
+from . import pricing
 from .db import write_transaction
 from .errors import CouponError
 from .filters import peso
@@ -287,14 +289,19 @@ def set_eligible_customers(db, actor, coupon_id, user_ids, now):
              actor, now)
 
 
-def list_for(db, actor):
+def list_for(db, actor, location_id=None, all_locations_only=False):
     """
     The coupons this person sees, with their uses so far: the admin every
-    coupon; a manager the business-wide ones (view only) and their own
-    location's (can_edit).
+    coupon (optionally narrowed to business-wide or one location); a manager
+    the business-wide ones (view only) and their own location's (can_edit).
     """
     if actor["role"] == "admin":
-        scope, params = "1 = 1", []
+        if all_locations_only:
+            scope, params = "cp.location_id IS NULL", []
+        elif location_id is not None:
+            scope, params = "cp.location_id = ?", [location_id]
+        else:
+            scope, params = "1 = 1", []
     elif actor["role"] == "manager":
         scope, params = "(cp.location_id IS NULL OR cp.location_id = ?)", [actor["location_id"]]
     else:
@@ -397,6 +404,89 @@ def save_edits(db, actor, coupon_id, now, eligible_user_ids, **changes):
         set_eligible_customers(db, actor, coupon_id, new_customers, now)
 
 
+def _parse_int_or_raw(text):
+    raw = (text or "").strip()
+    if not raw:
+        return None
+    try:
+        return int(raw)
+    except ValueError:
+        return raw          # _validated turns non-ints into CouponError
+
+
+def _parse_optional_date(text):
+    raw = (text or "").strip()
+    if not raw:
+        return None
+    try:
+        return date.fromisoformat(raw)
+    except ValueError:
+        raise CouponError("Enter valid start and end dates, or leave them blank.") from None
+
+
+def _parse_pesos(text):
+    try:
+        return pricing.parse_pesos(text)
+    except ValueError as e:
+        raise CouponError(str(e)) from None
+
+
+def form_defaults(row=None):
+    """Initial string values for the coupon create/edit form (shared by manager and admin pages)."""
+    if row is None:
+        return {"code": "", "description": "", "discount_type": "percent", "discount_value": "",
+                "max_discount": "", "min_spend": "", "valid_from": "", "valid_until": "",
+                "max_total_uses": "", "max_uses_per_customer": "", "eligible_customers": "",
+                "location_id": ""}
+    is_pct = row["discount_type"] == "percent"
+    return {
+        "code": row["code"],
+        "description": row["description"] or "",
+        "discount_type": row["discount_type"],
+        "discount_value": str(row["discount_value"]) if is_pct else pricing.format_pesos_input(row["discount_value"]),
+        "max_discount": pricing.format_pesos_input(row["max_discount_cents"]),
+        "min_spend": pricing.format_pesos_input(row["min_spend_cents"]),
+        "valid_from": row["valid_from"] or "",
+        "valid_until": row["valid_until"] or "",
+        "max_total_uses": "" if row["max_total_uses"] is None else str(row["max_total_uses"]),
+        "max_uses_per_customer": "" if row["max_uses_per_customer"] is None else str(row["max_uses_per_customer"]),
+        "eligible_customers": "\n".join(u["email"] or u["phone"] for u in row["eligible"]),
+        "location_id": "" if row["location_id"] is None else str(row["location_id"]),
+    }
+
+
+def parse_form(db, form, include_location=False):
+    """
+    Parse raw coupon form strings into (fields_dict, eligible_user_ids).
+    include_location: True on the admin page (blank -> None for all locations).
+    """
+    kind = form.get("discount_type", "")
+    value = (_parse_int_or_raw(form.get("discount_value")) if kind == "percent"
+             else _parse_pesos(form.get("discount_value")))
+    fields = {
+        "code": form.get("code", ""),
+        "description": form.get("description", ""),
+        "discount_type": kind,
+        "discount_value": value,
+        "max_discount_cents": _parse_pesos(form.get("max_discount")),
+        "min_spend_cents": _parse_pesos(form.get("min_spend")),
+        "valid_from": _parse_optional_date(form.get("valid_from")),
+        "valid_until": _parse_optional_date(form.get("valid_until")),
+        "max_total_uses": _parse_int_or_raw(form.get("max_total_uses")),
+        "max_uses_per_customer": _parse_int_or_raw(form.get("max_uses_per_customer")),
+    }
+    if include_location:
+        raw_loc = (form.get("location_id") or "").strip()
+        if not raw_loc:
+            fields["location_id"] = None
+        elif raw_loc.isdigit():
+            fields["location_id"] = int(raw_loc)
+        else:
+            raise CouponError("Choose a valid location.")
+    eligible_ids = resolve_customers(db, form.get("eligible_customers", ""))
+    return fields, eligible_ids
+
+
 FIELD_LABELS = {
     "code": "Code", "description": "Description", "discount_type": "Type",
     "discount_value": "Discount", "max_discount_cents": "Max discount",
@@ -407,7 +497,13 @@ FIELD_LABELS = {
 }
 
 
-def _fmt_field(key, value, discount_type):
+def _fmt_field(key, value, discount_type, location_names=None):
+    if key == "location_id":
+        if value is None:
+            return "All locations"
+        if location_names is not None:
+            return location_names.get(value, f"Location #{value}")
+        return str(value)
     if value is None:
         return "none"
     if key in ("max_discount_cents", "min_spend_cents"):
@@ -421,7 +517,7 @@ def _fmt_field(key, value, discount_type):
     return str(value)
 
 
-def describe_history(entries, current_type):
+def describe_history(entries, current_type, location_names=None):
     """Format coupon history rows into readable bullet lines (no money maths in templates)."""
     out = []
     for entry in entries:
@@ -440,12 +536,13 @@ def describe_history(entries, current_type):
                 elif isinstance(value, list) and len(value) == 2:
                     label = FIELD_LABELS.get(key, key)
                     old_val, new_val = value
-                    if old_val is None:
-                        lines.append(f"{label}: {_fmt_field(key, new_val, kind)}")
+                    if old_val is None and not (entry["action"] == "edited" and key == "location_id"):
+                        lines.append(f"{label}: {_fmt_field(key, new_val, kind, location_names)}")
                     else:
                         old_kind = details.get("discount_type", [kind, kind])[0] or kind
                         lines.append(
-                            f"{label}: {_fmt_field(key, old_val, old_kind)} → {_fmt_field(key, new_val, kind)}"
+                            f"{label}: {_fmt_field(key, old_val, old_kind, location_names)} → "
+                            f"{_fmt_field(key, new_val, kind, location_names)}"
                         )
         out.append({**entry, "lines": lines})
     return out

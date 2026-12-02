@@ -37,6 +37,7 @@
             <li><a href="{{ url_for('manager.home') }}">Manage</a></li>
           {% elif g.user.role == "admin" %}
             <li><a href="{{ url_for('dashboard.home') }}">Dashboard</a></li>
+            <li><a href="{{ url_for('admin.home') }}">Manage</a></li>
           {% endif %}
 
           {% if g.user %}

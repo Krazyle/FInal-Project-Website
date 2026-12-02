@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Admin: Holidays &amp; local events{% endblock %}
+
+{% block content %}
+{% include "admin/_nav.html" %}
+<div class="page-head">
+  <h1 class="page-title">Holidays &amp; local events</h1>
+  <a class="btn btn-primary btn-small" href="{{ url_for('admin.new_event') }}">Add holiday or event</a>
+</div>
+<p class="muted">Holidays apply to all locations; local events apply to one location and override holidays on overlapping dates.</p>
+
+<form class="form dashboard-filter" method="get" data-auto-update>
+  <div class="field">
+    <label for="scope">Show</label>
+    <select id="scope" name="scope">
+      <option value="">All holidays and local events</option>
+      <option value="holidays" {% if selected_scope == "holidays" %}selected{% endif %}>Holidays (all locations)</option>
+      {% for loc in locations %}
+        <option value="{{ loc.id }}" {% if selected_scope == (loc.id | string) %}selected{% endif %}>{{ loc.name }} only</option>
+      {% endfor %}
+    </select>
+  </div>
+  {% if include_past %}
+    <input type="hidden" name="past" value="1">
+  {% endif %}
+  <button class="btn btn-secondary no-js-only" type="submit">Filter</button>
+</form>
+
+<p class="hint">
+  {% if include_past %}
+    Showing past items too.
+    <a href="{{ url_for('admin.events_list', scope=selected_scope or None) }}">Hide past</a>
+  {% else %}
+    Showing current and upcoming only.
+    <a href="{{ url_for('admin.events_list', scope=selected_scope or None, past=1) }}">Show past</a>
+  {% endif %}
+</p>
+
+{% if events %}
+  <ul class="desk-list">
+    {% for e in events %}
+      <li class="desk-booking">
+        <div class="desk-booking-main">
+          <p class="desk-booking-time">{{ e.name }}</p>
+          <p>
+            {{ e.start_date | long_date }}{% if e.end_date != e.start_date %} to {{ e.end_date | long_date }}{% endif %}
+            · <strong>{{ "%g" | format(e.multiplier) }}×</strong>{% if e.multiplier == 0 %} (free){% endif %}
+          </p>
+          <p class="desk-badges">
+            {% if e.location_id is none %}
+              <span class="badge">Holiday · All locations</span>
+            {% else %}
+              <span class="badge">Local event · {{ e.location_name }}</span>
+            {% endif %}
+            {% if e.status == "happening" %}
+              <span class="badge status-checked-in">Happening now</span>
+            {% elif e.status == "past" %}
+              <span class="badge status-cancelled">Past</span>
+            {% else %}
+              <span class="badge">Upcoming</span>
+            {% endif %}
+          </p>
+        </div>
+        {% if e.can_edit or e.can_end_early %}
+          <div class="desk-actions">
+            {% if e.can_edit %}
+              <a class="btn btn-secondary btn-small" href="{{ url_for('admin.edit_event', event_id=e.id) }}">Edit</a>
+              <form method="post" action="{{ url_for('admin.delete_event', event_id=e.id) }}">
+                {{ ui.csrf() }}
+                <button class="btn btn-secondary btn-small" type="submit">Remove</button>
+              </form>
+            {% endif %}
+            {% if e.can_end_early %}
+              <form method="post" action="{{ url_for('admin.end_event', event_id=e.id) }}">
+                {{ ui.csrf() }}
+                <button class="btn btn-secondary btn-small" type="submit">End today</button>
+              </form>
+            {% endif %}
+          </div>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p>No {{ "holidays or events" if include_past else "current or upcoming holidays or events" }} match this filter.</p>
+{% endif %}
+{% endblock %}

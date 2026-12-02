@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+{% include "admin/_nav.html" %}
+<div class="auth-card">
+  <h1>{{ title }}</h1>
+  {% if event %}
+    <p class="muted">
+      {% if event.location_id is none %}
+        Holiday · All locations.
+      {% else %}
+        Local event · {{ event.location_name }}.
+      {% endif %}
+      Existing bookings keep the price they were made at.
+    </p>
+  {% else %}
+    <p class="muted">Choose “All locations” for a holiday, or pick one location for a local event. Existing bookings keep their price.</p>
+  {% endif %}
+
+  {% if error %}
+    <div class="alert alert-error" role="alert">{{ error }}</div>
+  {% endif %}
+
+  <form class="form" method="post">
+    {{ ui.csrf() }}
+    {% if not event %}
+      <div class="field">
+        <label for="location_id">Applies to</label>
+        <select id="location_id" name="location_id">
+          <option value="" {% if not form.location_id %}selected{% endif %}>All locations (Holiday)</option>
+          {% for loc in locations %}
+            <option value="{{ loc.id }}" {% if form.location_id == (loc.id | string) %}selected{% endif %}>{{ loc.name }} (Local event)</option>
+          {% endfor %}
+        </select>
+      </div>
+    {% endif %}
+    {{ ui.field("name", "Name", value=form.name, required=true, autocomplete="off",
+                hint="e.g. Christmas Day or Bel-Air Open") }}
+    {{ ui.field("start_date", "Start date", type="date", value=form.start_date, required=true) }}
+    {{ ui.field("end_date", "End date", type="date", value=form.end_date, required=true) }}
+    {{ ui.field("multiplier", "Price multiplier", value=form.multiplier, required=true,
+                inputmode="decimal",
+                hint="1.25 = 25% more, 0.8 = 20% off, 0 = free. Cannot be negative.") }}
+    <p class="hint" data-multiplier-preview aria-live="polite"></p>
+    <button class="btn btn-primary btn-block" type="submit">{{ submit_label }}</button>
+  </form>
+
+  <p class="auth-switch"><a href="{{ url_for('admin.events_list') }}">Back to holidays &amp; events</a></p>
+</div>
+{% endblock %}

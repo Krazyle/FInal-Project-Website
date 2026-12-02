@@ -101,3 +101,13 @@ def location_name(db, location_id):
 def all_location_names(db):
     """Every location, open or closed, by name: the admin dashboard's location picker."""
     return db.execute("SELECT id, name FROM locations ORDER BY name").fetchall()
+
+
+def active_location_names(db):
+    """Open locations by name, for forms that require an active location (e.g. staff invites)."""
+    return db.execute("SELECT id, name FROM locations WHERE is_active = 1 ORDER BY name").fetchall()
+
+
+def location_name_map(db):
+    """{location_id: name} for every location, for formatting audit history."""
+    return {row["id"]: row["name"] for row in all_location_names(db)}

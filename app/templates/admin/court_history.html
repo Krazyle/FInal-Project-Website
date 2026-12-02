@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Court history: {{ court.name }}{% endblock %}
+
+{% block content %}
+{% include "admin/_nav.html" %}
+<div class="page-head">
+  <h1 class="page-title">History: {{ court.location_name }} · {{ court.name }}</h1>
+  <a class="btn btn-secondary btn-small" href="{{ url_for('admin.home') }}">Back to courts</a>
+</div>
+<p class="muted">
+  {{ court.sport | capitalize }} · {{ "Indoor" if court.is_indoor else "Outdoor" }} ·
+  Weekday {{ court.weekday_rate_cents | peso }}/hr · Weekend {{ court.weekend_rate_cents | peso }}/hr ·
+  {{ "Open" if court.is_active else "Temporarily closed" }}
+</p>
+
+{% if entries %}
+  <ul class="desk-list">
+    {% for entry in entries %}
+      <li class="desk-booking">
+        <div class="desk-booking-main">
+          <p class="desk-booking-time">
+            {{ entry.action | capitalize }}
+            <span class="muted">· {{ entry.changed_at }} · {{ entry.changed_by_name }}</span>
+          </p>
+          {% if entry.lines %}
+            <ul class="history-lines">
+              {% for line in entry.lines %}
+                <li>{{ line }}</li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p>No changes logged for this court yet.</p>
+{% endif %}
+{% endblock %}

@@ -32,3 +32,32 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 });
+
+// Event/holiday forms: live price preview as staff type a multiplier,
+// so a typo like "125" instead of "1.25" stands out before saving.
+document.addEventListener("DOMContentLoaded", () => {
+  const preview = document.querySelector("[data-multiplier-preview]");
+  const input = document.getElementById("multiplier");
+  if (!preview || !input) return;
+
+  const fmt = (cents) => {
+    const whole = Math.floor(cents / 100).toLocaleString("en-PH");
+    const rem = cents % 100;
+    return rem ? `₱${whole}.${String(rem).padStart(2, "0")}` : `₱${whole}`;
+  };
+
+  const update = () => {
+    const raw = input.value.trim();
+    if (!raw) { preview.textContent = ""; return; }
+    const mult = Number(raw);
+    if (!Number.isFinite(mult) || mult < 0) {
+      preview.textContent = "Enter 0 or a positive number (e.g. 1.25).";
+      return;
+    }
+    const sample = Math.floor(50000 * mult + 0.5);
+    const extra = mult === 0 ? " (free)" : "";
+    preview.textContent = `Preview: a ₱500/hr court becomes ${fmt(sample)}/hr${extra}.`;
+  };
+  input.addEventListener("input", update);
+  update();
+});

@@ -16,7 +16,7 @@ from . import (cancellations, coupons, courts, credits, events, frontdesk, prici
 from .auth import roles_required
 from .booking import hour_label
 from .db import get_db
-from .errors import CouponError, CreditError, RuleError
+from .errors import CreditError, RuleError
 from .filters import peso
 
 bp = Blueprint("manager", __name__, url_prefix="/manager")
@@ -236,72 +236,11 @@ def cancel_booking(booking_id):
 
 # --- Location coupons (step 4b) ---------------------------------------------------------
 
-def _parse_int_or_raw(text):
-    raw = (text or "").strip()
-    if not raw:
-        return None
-    try:
-        return int(raw)
-    except ValueError:
-        return raw          # service validation turns non-ints into CouponError
-
-
-def _parse_optional_date(text):
-    raw = (text or "").strip()
-    if not raw:
-        return None
-    try:
-        return date.fromisoformat(raw)
-    except ValueError:
-        raise CouponError("Enter valid start and end dates, or leave them blank.") from None
-
-
 def _parse_pesos_as(text, err_cls):
     try:
         return pricing.parse_pesos(text)
     except ValueError as e:
         raise err_cls(str(e)) from None
-
-
-def _coupon_form_defaults(row=None):
-    if row is None:
-        return {"code": "", "description": "", "discount_type": "percent", "discount_value": "",
-                "max_discount": "", "min_spend": "", "valid_from": "", "valid_until": "",
-                "max_total_uses": "", "max_uses_per_customer": "", "eligible_customers": ""}
-    is_pct = row["discount_type"] == "percent"
-    return {
-        "code": row["code"],
-        "description": row["description"] or "",
-        "discount_type": row["discount_type"],
-        "discount_value": str(row["discount_value"]) if is_pct else pricing.format_pesos_input(row["discount_value"]),
-        "max_discount": pricing.format_pesos_input(row["max_discount_cents"]),
-        "min_spend": pricing.format_pesos_input(row["min_spend_cents"]),
-        "valid_from": row["valid_from"] or "",
-        "valid_until": row["valid_until"] or "",
-        "max_total_uses": "" if row["max_total_uses"] is None else str(row["max_total_uses"]),
-        "max_uses_per_customer": "" if row["max_uses_per_customer"] is None else str(row["max_uses_per_customer"]),
-        "eligible_customers": "\n".join(u["email"] or u["phone"] for u in row["eligible"]),
-    }
-
-
-def _parse_coupon_fields(db, form):
-    kind = form["discount_type"]
-    value = (_parse_int_or_raw(form["discount_value"]) if kind == "percent"
-             else _parse_pesos_as(form["discount_value"], CouponError))
-    fields = {
-        "code": form["code"],
-        "description": form["description"],
-        "discount_type": kind,
-        "discount_value": value,
-        "max_discount_cents": _parse_pesos_as(form["max_discount"], CouponError),
-        "min_spend_cents": _parse_pesos_as(form["min_spend"], CouponError),
-        "valid_from": _parse_optional_date(form["valid_from"]),
-        "valid_until": _parse_optional_date(form["valid_until"]),
-        "max_total_uses": _parse_int_or_raw(form["max_total_uses"]),
-        "max_uses_per_customer": _parse_int_or_raw(form["max_uses_per_customer"]),
-    }
-    eligible_ids = coupons.resolve_customers(db, form["eligible_customers"])
-    return fields, eligible_ids
 
 
 @bp.route("/coupons")
@@ -315,12 +254,12 @@ def coupons_list():
 @roles_required("manager")
 def new_coupon():
     db, now = get_db(), timeutil.now()
-    form = _coupon_form_defaults()
+    form = coupons.form_defaults()
     error, status = None, 200
     if request.method == "POST":
         form = {k: request.form.get(k, "") for k in form}
         try:
-            fields, eligible_ids = _parse_coupon_fields(db, form)
+            fields, eligible_ids = coupons.parse_form(db, form)
             coupons.create_coupon(db, g.user, now, eligible_user_ids=eligible_ids, **fields)
         except RuleError as e:
             error, status = str(e), 422
@@ -339,12 +278,12 @@ def edit_coupon(coupon_id):
     row = coupons.get_for(db, g.user, coupon_id)
     if row is None or not row["can_edit"]:
         abort(404)
-    form = _coupon_form_defaults(row)
+    form = coupons.form_defaults(row)
     error, status = None, 200
     if request.method == "POST":
         form = {k: request.form.get(k, "") for k in form}
         try:
-            fields, eligible_ids = _parse_coupon_fields(db, form)
+            fields, eligible_ids = coupons.parse_form(db, form)
             coupons.save_edits(db, g.user, coupon_id, now, eligible_ids, **fields)
         except RuleError as e:
             error, status = str(e), 422
@@ -381,7 +320,10 @@ def coupon_history(coupon_id):
     row = coupons.get_for(db, g.user, coupon_id)
     if row is None:
         abort(404)
-    entries = coupons.describe_history(coupons.history(db, g.user, coupon_id), row["discount_type"])
+    entries = coupons.describe_history(
+        coupons.history(db, g.user, coupon_id), row["discount_type"],
+        location_names=venues.location_name_map(db),
+    )
     return render_template("manager/coupon_history.html", location_name=_location_name(),
                            coupon=row, entries=entries)
 

@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Admin: Coupons{% endblock %}
+
+{% block content %}
+{% include "admin/_nav.html" %}
+<div class="page-head">
+  <h1 class="page-title">Coupons</h1>
+  <a class="btn btn-primary btn-small" href="{{ url_for('admin.new_coupon') }}">Add coupon</a>
+</div>
+<p class="muted">Manage business-wide and location coupons. You can edit any field, move a coupon between locations and all locations, or turn it off and on; every change is logged.</p>
+
+<form class="form dashboard-filter" method="get" data-auto-update>
+  <div class="field">
+    <label for="scope">Show</label>
+    <select id="scope" name="scope">
+      <option value="">All coupons</option>
+      <option value="business" {% if selected_scope == "business" %}selected{% endif %}>All locations (business-wide)</option>
+      {% for loc in locations %}
+        <option value="{{ loc.id }}" {% if selected_scope == (loc.id | string) %}selected{% endif %}>{{ loc.name }} only</option>
+      {% endfor %}
+    </select>
+  </div>
+  <button class="btn btn-secondary no-js-only" type="submit">Filter</button>
+</form>
+
+{% if coupons %}
+  <ul class="desk-list">
+    {% for cp in coupons %}
+      <li class="desk-booking">
+        <div class="desk-booking-main">
+          <p class="desk-booking-time">
+            {{ cp.code }}
+            ·
+            {% if cp.discount_type == "percent" %}
+              {{ cp.discount_value }}% off{% if cp.max_discount_cents %} (max {{ cp.max_discount_cents | peso }}){% endif %}
+            {% else %}
+              {{ cp.discount_value | peso }} off
+            {% endif %}
+          </p>
+          {% if cp.description %}<p>{{ cp.description }}</p>{% endif %}
+          <p class="muted">
+            Used {{ cp.uses }}{% if cp.max_total_uses %} / {{ cp.max_total_uses }}{% endif %} time{{ "s" if cp.uses != 1 }}
+            {% if cp.max_uses_per_customer %}· {{ cp.max_uses_per_customer }}/customer{% endif %}
+            {% if cp.min_spend_cents %}· Min {{ cp.min_spend_cents | peso }}{% endif %}
+            {% if cp.valid_from or cp.valid_until %}
+              · {{ cp.valid_from or "Now" }} to {{ cp.valid_until or "No end" }}
+            {% endif %}
+            {% if cp.eligible_customers %}· {{ cp.eligible_customers }} specific customer{{ "s" if cp.eligible_customers != 1 }}{% endif %}
+          </p>
+          <p class="desk-badges">
+            {% if cp.location_id is none %}
+              <span class="badge">All locations</span>
+            {% else %}
+              <span class="badge">{{ cp.location_name }}</span>
+            {% endif %}
+            {% if cp.is_active %}
+              <span class="badge status-checked-in">Active</span>
+            {% else %}
+              <span class="badge status-cancelled">Off</span>
+            {% endif %}
+          </p>
+        </div>
+        <div class="desk-actions">
+          <a class="btn btn-secondary btn-small" href="{{ url_for('admin.coupon_history', coupon_id=cp.id) }}">History</a>
+          <a class="btn btn-secondary btn-small" href="{{ url_for('admin.edit_coupon', coupon_id=cp.id) }}">Edit</a>
+          <form method="post" action="{{ url_for('admin.toggle_coupon', coupon_id=cp.id) }}">
+            {{ ui.csrf() }}
+            <input type="hidden" name="active" value="{{ '0' if cp.is_active else '1' }}">
+            <button class="btn btn-secondary btn-small" type="submit">
+              {{ "Turn off" if cp.is_active else "Turn on" }}
+            </button>
+          </form>
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p>No coupons match this filter.</p>
+{% endif %}
+{% endblock %}

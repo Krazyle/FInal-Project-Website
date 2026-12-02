@@ -164,14 +164,20 @@ def get_for(db, actor, adjustment_id, now):
     return item
 
 
-def list_for(db, actor, now, include_past=False):
+def list_for(db, actor, now, include_past=False, location_id=None, holidays_only=False):
     """
-    What this person sees: the admin everything, a manager the holidays plus
-    their own location's events. Each row says what they may do with it now.
+    What this person sees: the admin everything (optionally narrowed to
+    holidays only or one location), a manager the holidays plus their own
+    location's events. Each row says what they may do with it now.
     """
     today = now.date().isoformat()
     if actor["role"] == "admin":
-        scope, params = "1 = 1", []
+        if holidays_only:
+            scope, params = "a.location_id IS NULL", []
+        elif location_id is not None:
+            scope, params = "a.location_id = ?", [location_id]
+        else:
+            scope, params = "1 = 1", []
     elif actor["role"] == "manager":
         scope, params = "(a.location_id IS NULL OR a.location_id = ?)", [actor["location_id"]]
     else:
