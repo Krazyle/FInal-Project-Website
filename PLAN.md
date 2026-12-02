@@ -242,7 +242,7 @@ Management logic goes next to what it manages: coupons → `coupons.py`, courts 
 
 ## 7. Handoff: where we are (Day 6 in progress, Fri 27 Nov)
 
-Read this, CLAUDE.md (how code is written) and the sections above (business decisions) before continuing. **Next: Day 6 step 3** (wait for the user's "Start step 3").
+Read this, HANDOFF.md (notes for a new tool), CLAUDE.md (how code is written) and the sections above (business decisions) before continuing. **Next: Day 6 step 3** (wait for the user's "Start step 3").
 
 ### State
 - **Days 1–5 are done,** and **Day 6 steps 1, 2a and 2b are done.** **641 tests pass.** Everything is pushed to GitHub (last commit `c3f2b00`).
