@@ -11,9 +11,39 @@ maths (multipliers, percentages) so rounding is exact and always
 Python's built-in round() would round 0.5 to the nearest EVEN number.
 """
 from datetime import date, datetime, time, timedelta
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from . import config
+
+
+def parse_pesos(text):
+    """
+    Turn a typed peso amount into integer centavos using Decimal (never floats):
+      '150' -> 15000, '150.50' -> 15050, '1,500' -> 150000, '' -> None.
+    Raises ValueError for non-numbers or more than two decimal places.
+    """
+    raw = (text or "").strip().replace("₱", "").replace(",", "")
+    if not raw:
+        return None
+    try:
+        dec = Decimal(raw)
+    except InvalidOperation:
+        raise ValueError("Enter a peso amount, e.g. 150 or 150.50.") from None
+    if not dec.is_finite():
+        raise ValueError("Enter a peso amount, e.g. 150 or 150.50.")
+    cents = dec * 100
+    if cents != cents.to_integral_value():
+        raise ValueError("Use at most two decimal places, e.g. 150.50.")
+    return int(cents)
+
+
+def format_pesos_input(cents):
+    """50000 -> '500', 15050 -> '150.50', None -> ''. Integer maths only."""
+    if cents is None:
+        return ""
+    sign = "-" if cents < 0 else ""
+    whole, centavos = divmod(abs(int(cents)), 100)
+    return f"{sign}{whole}.{centavos:02d}" if centavos else f"{sign}{whole}"
 
 
 def _round_cents(value):

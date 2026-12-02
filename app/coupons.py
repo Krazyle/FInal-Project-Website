@@ -27,6 +27,7 @@ from .db import write_transaction
 from .errors import CouponError
 from .filters import peso
 from .timeutil import format_ts
+from .users import find_user
 
 CODE_PATTERN = re.compile(r"[A-Z0-9]{3,20}")
 EDITABLE = ("code", "description", "discount_type", "discount_value", "max_discount_cents",
@@ -328,3 +329,123 @@ def history(db, actor, coupon_id):
            ORDER BY ch.changed_at DESC, ch.id DESC""",
         (coupon_id,),
     )]
+
+
+def get_for(db, actor, coupon_id):
+    """
+    One coupon with its location name, uses, can_edit flag, and eligible
+    customers if `actor` may view it (admin: any; manager: business-wide or
+    own location); otherwise None so the page returns 404.
+    """
+    if actor["role"] not in ("admin", "manager"):
+        return None
+    row = db.execute(
+        """SELECT cp.*, COALESCE(l.name, 'All locations') AS location_name,
+                  (SELECT COUNT(*) FROM bookings b
+                   WHERE b.coupon_id = cp.id AND b.status <> 'cancelled') AS uses
+           FROM coupons cp LEFT JOIN locations l ON l.id = cp.location_id
+           WHERE cp.id = ?""",
+        (coupon_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    if actor["role"] == "manager" and row["location_id"] not in (None, actor["location_id"]):
+        return None
+    eligible = db.execute(
+        """SELECT u.id, u.full_name, u.email, u.phone
+           FROM coupon_eligible_users e JOIN users u ON u.id = e.user_id
+           WHERE e.coupon_id = ?
+           ORDER BY u.full_name, u.id""",
+        (coupon_id,),
+    ).fetchall()
+    return dict(row, can_edit=_can_manage(actor, row["location_id"]), eligible=eligible)
+
+
+def resolve_customers(db, raw_text):
+    """
+    Turn comma- or newline-separated emails/mobile numbers into active customer
+    user IDs. Blank text -> [] (anyone can use the coupon).
+    """
+    entries = [part.strip() for part in re.split(r"[\n,]+", raw_text or "") if part.strip()]
+    ids = []
+    for entry in entries:
+        found = find_user(db, entry)
+        if found is None or found["role"] != "customer" or not found["is_active"]:
+            raise CouponError(f"No customer account found for “{entry}”.")
+        ids.append(found["id"])
+    return sorted(set(ids))
+
+
+def save_edits(db, actor, coupon_id, now, eligible_user_ids, **changes):
+    """
+    Update a coupon's fields and/or its eligible customers list from one form.
+    Raises CouponError('Nothing was changed.') if neither changed.
+    """
+    coupon = _load_for(db, actor, coupon_id)
+    new_customers = _customer_ids(db, eligible_user_ids)
+    old_customers = sorted(r["user_id"] for r in db.execute(
+        "SELECT user_id FROM coupon_eligible_users WHERE coupon_id = ?", (coupon_id,)))
+    before = {key: coupon[key] for key in EDITABLE}
+    after = _validated(db, {**before, **changes})
+    fields_changed = any(before[key] != after[key] for key in EDITABLE)
+    customers_changed = new_customers != old_customers
+    if not fields_changed and not customers_changed:
+        raise CouponError("Nothing was changed.")
+    if fields_changed:
+        update_coupon(db, actor, coupon_id, now, **changes)
+    if customers_changed:
+        set_eligible_customers(db, actor, coupon_id, new_customers, now)
+
+
+FIELD_LABELS = {
+    "code": "Code", "description": "Description", "discount_type": "Type",
+    "discount_value": "Discount", "max_discount_cents": "Max discount",
+    "min_spend_cents": "Min spend", "location_id": "Location",
+    "valid_from": "Valid from", "valid_until": "Valid until",
+    "max_total_uses": "Total use limit", "max_uses_per_customer": "Per-customer limit",
+    "is_active": "Active", "customers": "Eligible customers",
+}
+
+
+def _fmt_field(key, value, discount_type):
+    if value is None:
+        return "none"
+    if key in ("max_discount_cents", "min_spend_cents"):
+        return peso(value)
+    if key == "discount_value":
+        return f"{value}%" if discount_type == "percent" else peso(value)
+    if key == "is_active":
+        return "yes" if value else "no"
+    if key == "customers":
+        return ", ".join(f"#{uid}" for uid in value)
+    return str(value)
+
+
+def describe_history(entries, current_type):
+    """Format coupon history rows into readable bullet lines (no money maths in templates)."""
+    out = []
+    for entry in entries:
+        details = entry["details"]
+        kind = details.get("discount_type", [None, current_type])[1] or current_type
+        lines = []
+        if entry["action"] == "customers_changed":
+            if details.get("added"):
+                lines.append("Added customers: " + ", ".join(f"#{u}" for u in details["added"]))
+            if details.get("removed"):
+                lines.append("Removed customers: " + ", ".join(f"#{u}" for u in details["removed"]))
+        else:
+            for key, value in details.items():
+                if key == "reason":
+                    lines.append(f"Reason: {value}")
+                elif isinstance(value, list) and len(value) == 2:
+                    label = FIELD_LABELS.get(key, key)
+                    old_val, new_val = value
+                    if old_val is None:
+                        lines.append(f"{label}: {_fmt_field(key, new_val, kind)}")
+                    else:
+                        old_kind = details.get("discount_type", [kind, kind])[0] or kind
+                        lines.append(
+                            f"{label}: {_fmt_field(key, old_val, old_kind)} → {_fmt_field(key, new_val, kind)}"
+                        )
+        out.append({**entry, "lines": lines})
+    return out

@@ -4,6 +4,9 @@
   {% for endpoint, label in [
     ("manager.home", "Courts"),
     ("manager.events_list", "Local events"),
+    ("manager.coupons_list", "Coupons"),
+    ("manager.credits_page", "Give credit"),
+    ("manager.staff_list", "Front desk staff"),
     ("manager.bookings", "Cancel a booking"),
   ] %}
     <a href="{{ url_for(endpoint) }}" {% if request.endpoint == endpoint %}aria-current="page"{% endif %}>{{ label }}</a>

@@ -15,7 +15,7 @@ from datetime import date
 
 import pytest
 
-from app import courts, create_app, events, timeutil
+from app import coupons, courts, create_app, credits, events, pricing, timeutil, users
 from conftest import NOW, add_booking, user
 
 ADMIN, ANA, BEN, DESK, MGR_ALPHA, MGR_BRAVO = 1, 2, 3, 6, 7, 8
@@ -50,7 +50,10 @@ def post(client, url, data, token_from="/manager/"):
 
 # --- Access and navigation -------------------------------------------------------------------
 
-@pytest.mark.parametrize("path", ["/manager/", "/manager/events", "/manager/events/new", "/manager/bookings"])
+@pytest.mark.parametrize("path", [
+    "/manager/", "/manager/events", "/manager/events/new", "/manager/bookings",
+    "/manager/coupons", "/manager/coupons/new", "/manager/credits", "/manager/staff",
+])
 @pytest.mark.parametrize("who, status", [(MGR_ALPHA, 200), (DESK, 403), (ANA, 403), (ADMIN, 403)])
 def test_only_managers_open_manager_pages(app, path, who, status):
     assert client_for(app, who).get(path).status_code == status
@@ -280,3 +283,196 @@ def test_manager_cannot_cancel_another_locations_booking(db, app):
     assert client.get(f"/manager/bookings/{b}/cancel").status_code == 404
     assert post(client, f"/manager/bookings/{b}/cancel",
                 {"source": "business", "reason": "x"}).status_code == 404
+
+
+# --- Peso input helpers (step 4b) ------------------------------------------------------------
+
+def test_parse_and_format_pesos_use_exact_centavos():
+    assert pricing.parse_pesos("150") == 15000
+    assert pricing.parse_pesos("₱1,500.50") == 150050
+    assert pricing.parse_pesos("") is None
+    assert (pricing.format_pesos_input(50000), pricing.format_pesos_input(15050),
+            pricing.format_pesos_input(None)) == ("500", "150.50", "")
+    for bad in ("10.125", "abc", "NaN"):
+        with pytest.raises(ValueError):
+            pricing.parse_pesos(bad)
+
+
+# --- Location coupons (step 4b) --------------------------------------------------------------
+
+def _coupon_form(**overrides):
+    base = {"code": "ALPHA15", "description": "Alpha promo", "discount_type": "percent",
+            "discount_value": "15", "max_discount": "", "min_spend": "", "valid_from": "",
+            "valid_until": "", "max_total_uses": "", "max_uses_per_customer": "",
+            "eligible_customers": ""}
+    return {**base, **overrides}
+
+
+def test_coupons_list_shows_business_wide_read_only_and_own_coupons(db, app):
+    all_id = coupons.create_coupon(db, user(db, ADMIN), NOW, code="ALL10",
+                                   discount_type="percent", discount_value=10)
+    alpha_id = coupons.create_coupon(db, user(db, MGR_ALPHA), NOW, code="ALPHA15",
+                                     discount_type="percent", discount_value=15)
+    coupons.create_coupon(db, user(db, MGR_BRAVO), NOW, code="BRAVO10",
+                          discount_type="percent", discount_value=10)
+
+    page = html(client_for(app, MGR_ALPHA).get("/manager/coupons"))
+    assert "ALL10" in page and f"/manager/coupons/{all_id}/history" in page
+    assert f"/manager/coupons/{all_id}/edit" not in page
+    assert "ALPHA15" in page and f"/manager/coupons/{alpha_id}/edit" in page
+    assert "BRAVO10" not in page
+
+
+def test_create_fixed_location_coupon_and_reject_invalid_inputs(db, app):
+    client = client_for(app, MGR_ALPHA)
+    res = post(client, "/manager/coupons/new",
+               _coupon_form(code="fixed150", discount_type="fixed", discount_value="150.50",
+                            min_spend="500", eligible_customers="ana@t.example"),
+               token_from="/manager/coupons/new")
+    assert res.status_code == 302 and res.headers["Location"] == "/manager/coupons"
+    row = coupons.find(db, "FIXED150")
+    assert (row["location_id"], row["discount_type"], row["discount_value"], row["min_spend_cents"]) == \
+        (1, "fixed", 15050, 50000)
+    eligible = [r[0] for r in db.execute("SELECT user_id FROM coupon_eligible_users WHERE coupon_id = ?", (row["id"],))]
+    assert eligible == [ANA]
+
+    for bad, msg in [
+        (_coupon_form(code="FIXED150"), "already used"),
+        (_coupon_form(code="BAD1", discount_type="fixed", discount_value="10.125"), "two decimal"),
+        (_coupon_form(code="BAD2", discount_type="fixed", discount_value="100", max_discount="50"), "percent coupons"),
+        (_coupon_form(code="BAD3", eligible_customers="ghost@t.example"), "No customer account"),
+    ]:
+        r = post(client, "/manager/coupons/new", bad, token_from="/manager/coupons/new")
+        assert r.status_code == 422 and msg in html(r)
+
+
+def test_edit_coupon_fields_and_customers_logged_in_history(db, app):
+    cid = coupons.create_coupon(db, user(db, MGR_ALPHA), NOW, code="ALPHA15",
+                                discount_type="percent", discount_value=15)
+    client = client_for(app, MGR_ALPHA)
+    edit_page = html(client.get(f"/manager/coupons/{cid}/edit"))
+    assert 'value="ALPHA15"' in edit_page and 'value="15"' in edit_page
+
+    unchanged = post(client, f"/manager/coupons/{cid}/edit",
+                     _coupon_form(code="ALPHA15", description="", discount_value="15"),
+                     token_from=f"/manager/coupons/{cid}/edit")
+    assert unchanged.status_code == 422 and "Nothing was changed." in html(unchanged)
+
+    res = post(client, f"/manager/coupons/{cid}/edit",
+               _coupon_form(code="ALPHA15", description="", discount_value="20",
+                            min_spend="400", eligible_customers="ana@t.example"),
+               token_from=f"/manager/coupons/{cid}/edit")
+    assert res.status_code == 302
+    hist = html(client.get(f"/manager/coupons/{cid}/history"))
+    assert "Discount: 15% → 20%" in hist and "Min spend: ₱400" in hist
+    assert f"Added customers: #{ANA}" in hist
+
+
+def test_toggle_coupon_active_and_history(db, app):
+    cid = coupons.create_coupon(db, user(db, MGR_ALPHA), NOW, code="ALPHA15",
+                                discount_type="percent", discount_value=15)
+    client = client_for(app, MGR_ALPHA)
+    res = post(client, f"/manager/coupons/{cid}/toggle", {"active": "0"}, token_from="/manager/coupons")
+    assert res.status_code == 302 and db.execute("SELECT is_active FROM coupons WHERE id = ?", (cid,)).fetchone()[0] == 0
+    post(client, f"/manager/coupons/{cid}/toggle", {"active": "1"}, token_from="/manager/coupons")
+    assert db.execute("SELECT is_active FROM coupons WHERE id = ?", (cid,)).fetchone()[0] == 1
+    hist = html(client.get(f"/manager/coupons/{cid}/history"))
+    assert "Deactivated" in hist and "Reactivated" in hist
+
+
+def test_manager_cannot_edit_business_wide_or_other_locations_coupon(db, app):
+    all_id = coupons.create_coupon(db, user(db, ADMIN), NOW, code="ALL10",
+                                   discount_type="percent", discount_value=10)
+    bravo_id = coupons.create_coupon(db, user(db, MGR_BRAVO), NOW, code="BRAVO10",
+                                     discount_type="percent", discount_value=10)
+    client = client_for(app, MGR_ALPHA)
+    assert client.get(f"/manager/coupons/{all_id}/history").status_code == 200      # view-only allowed
+    assert client.get(f"/manager/coupons/{all_id}/edit").status_code == 404
+    assert post(client, f"/manager/coupons/{all_id}/toggle", {"active": "0"}).status_code == 404
+    assert client.get(f"/manager/coupons/{bravo_id}/history").status_code == 404
+    assert client.get(f"/manager/coupons/{bravo_id}/edit").status_code == 404
+    assert post(client, f"/manager/coupons/{bravo_id}/toggle", {"active": "0"}).status_code == 404
+
+
+# --- Give credit (step 4b) -------------------------------------------------------------------
+
+def test_give_credit_records_centavos_under_own_location(db, app):
+    credits.give_staff_credit(db, user(db, MGR_BRAVO), BEN, 10000, "Bravo note", NOW)
+    client = client_for(app, MGR_ALPHA)
+    res = post(client, "/manager/credits",
+               {"customer": "ana@t.example", "amount": "250.50", "note": "Rain delay"},
+               token_from="/manager/credits")
+    assert res.status_code == 302 and res.headers["Location"] == "/manager/credits"
+    assert credits.balance(db, ANA) == 25050
+    row = db.execute("SELECT * FROM credit_transactions WHERE user_id = ?", (ANA,)).fetchone()
+    assert (row["amount_cents"], row["location_id"], row["created_by"], row["note"]) == \
+        (25050, 1, MGR_ALPHA, "Rain delay")
+    page = html(client.get("/manager/credits"))
+    assert "Added ₱250.50 credit to Ana." in page and "Rain delay" in page
+    assert "Bravo note" not in page
+
+
+@pytest.mark.parametrize("form, msg", [
+    ({"customer": "nobody@t.example", "amount": "100", "note": "x"}, "No customer account"),
+    ({"customer": "ana@t.example", "amount": "0", "note": "x"}, "positive amount"),
+    ({"customer": "ana@t.example", "amount": "-50", "note": "x"}, "positive amount"),
+    ({"customer": "ana@t.example", "amount": "10.125", "note": "x"}, "two decimal"),
+    ({"customer": "ana@t.example", "amount": "100", "note": "  "}, "why you"),
+])
+def test_give_credit_rejects_bad_inputs(db, app, form, msg):
+    res = post(client_for(app, MGR_ALPHA), "/manager/credits", form, token_from="/manager/credits")
+    assert res.status_code == 422 and msg in html(res).replace("&#39;", "'")
+    assert credits.balance(db, ANA) == 0
+
+
+# --- Front desk accounts (step 4b) -----------------------------------------------------------
+
+def test_invite_front_desk_staff_and_list_own_location_only(db, app):
+    bravo_desk = users.create_staff_account(db, user(db, MGR_BRAVO), "front_desk", "Bravo Desk",
+                                            "bravo.desk@t.example", 2, NOW)
+    client = client_for(app, MGR_ALPHA)
+    res = post(client, "/manager/staff",
+               {"full_name": "Liza Cruz", "email": "Liza@t.example", "phone": "0917 555 0002"},
+               token_from="/manager/staff")
+    assert res.status_code == 302 and res.headers["Location"] == "/manager/staff"
+    liza = users.find_user(db, "liza@t.example")
+    assert (liza["role"], liza["location_id"], liza["phone"]) == ("front_desk", 1, "09175550002")
+    assert liza["email_verified_at"] is not None
+    code = db.execute("SELECT purpose FROM verification_requests WHERE user_id = ?", (liza["id"],)).fetchone()
+    assert code["purpose"] == "password_reset"
+
+    page = html(client.get("/manager/staff"))
+    assert "Liza Cruz" in page and "Desk" in page
+    assert "Bravo Desk" not in page and "mgr.a@t.example" not in page
+    assert f"/manager/staff/{bravo_desk}/toggle" not in page
+    assert f"/manager/staff/{MGR_ALPHA}/toggle" not in page
+
+
+def test_invite_staff_rejects_duplicate_or_bad_email(db, app):
+    client = client_for(app, MGR_ALPHA)
+    for bad_email, msg in [("not-an-email", "valid email"), ("desk@t.example", "already exists")]:
+        res = post(client, "/manager/staff", {"full_name": "New Person", "email": bad_email, "phone": ""},
+                   token_from="/manager/staff")
+        assert res.status_code == 422 and msg in html(res)
+
+
+def test_deactivate_and_reactivate_front_desk_account(db, app):
+    client = client_for(app, MGR_ALPHA)
+    res = post(client, f"/manager/staff/{DESK}/toggle", {"active": "0"}, token_from="/manager/staff")
+    assert res.status_code == 302
+    assert db.execute("SELECT is_active FROM users WHERE id = ?", (DESK,)).fetchone()[0] == 0
+    # Deactivated staff are immediately locked out of the front desk.
+    assert client_for(app, DESK).get("/desk/").status_code == 302
+
+    post(client, f"/manager/staff/{DESK}/toggle", {"active": "1"}, token_from="/manager/staff")
+    assert db.execute("SELECT is_active FROM users WHERE id = ?", (DESK,)).fetchone()[0] == 1
+
+
+def test_manager_cannot_toggle_other_location_staff_or_managers(db, app):
+    bravo_desk = users.create_staff_account(db, user(db, MGR_BRAVO), "front_desk", "Bravo Desk",
+                                            "bravo.desk@t.example", 2, NOW)
+    client = client_for(app, MGR_ALPHA)
+    for target in (bravo_desk, MGR_BRAVO, MGR_ALPHA, ANA):
+        assert post(client, f"/manager/staff/{target}/toggle", {"active": "0"},
+                    token_from="/manager/staff").status_code == 404
+        assert db.execute("SELECT is_active FROM users WHERE id = ?", (target,)).fetchone()[0] == 1

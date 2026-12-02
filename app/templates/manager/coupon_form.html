@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+{% include "manager/_nav.html" %}
+<div class="auth-card">
+  <h1>{{ title }}</h1>
+  <p class="muted">Works at {{ location_name }} only. Existing bookings keep the discount they were made with.</p>
+
+  {% if error %}
+    <div class="alert alert-error" role="alert">{{ error }}</div>
+  {% endif %}
+
+  <form class="form" method="post">
+    {{ ui.csrf() }}
+    {{ ui.field("code", "Coupon code", value=form.code, required=true, autocomplete="off",
+                hint="3–20 letters or numbers, e.g. POBLACION15.") }}
+    {{ ui.field("description", "Description (optional)", value=form.description, autocomplete="off") }}
+
+    <div class="field">
+      <label for="discount_type">Discount type</label>
+      <select id="discount_type" name="discount_type">
+        <option value="percent" {% if form.discount_type == "percent" %}selected{% endif %}>Percent off (%)</option>
+        <option value="fixed" {% if form.discount_type == "fixed" %}selected{% endif %}>Fixed peso amount off (₱)</option>
+      </select>
+    </div>
+
+    {{ ui.field("discount_value", "Discount amount", value=form.discount_value, required=true,
+                inputmode="decimal",
+                hint="Whole % (1–100) for percent coupons, or pesos (e.g. 100 or 150.50) for fixed coupons.") }}
+    {{ ui.field("max_discount", "Maximum discount in pesos (optional, percent coupons only)",
+                value=form.max_discount, inputmode="decimal") }}
+    {{ ui.field("min_spend", "Minimum booking spend in pesos (optional)",
+                value=form.min_spend, inputmode="decimal") }}
+    {{ ui.field("valid_from", "Valid from (optional)", type="date", value=form.valid_from) }}
+    {{ ui.field("valid_until", "Valid until (optional)", type="date", value=form.valid_until) }}
+    {{ ui.field("max_total_uses", "Total use limit (optional)", value=form.max_total_uses, inputmode="numeric") }}
+    {{ ui.field("max_uses_per_customer", "Uses per customer (optional)",
+                value=form.max_uses_per_customer, inputmode="numeric") }}
+
+    <div class="field">
+      <label for="eligible_customers">Limit to specific customers (optional)</label>
+      <textarea id="eligible_customers" name="eligible_customers" rows="3"
+                aria-describedby="eligible_customers-note">{{ form.eligible_customers }}</textarea>
+      <p class="hint" id="eligible_customers-note">
+        Leave blank so any customer can use it. Otherwise enter customer emails or mobile numbers, one per line or separated by commas.
+      </p>
+    </div>
+
+    <button class="btn btn-primary btn-block" type="submit">{{ submit_label }}</button>
+  </form>
+
+  <p class="auth-switch"><a href="{{ url_for('manager.coupons_list') }}">Back to coupons</a></p>
+</div>
+{% endblock %}

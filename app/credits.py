@@ -76,6 +76,27 @@ def give_staff_credit(db, actor, customer_id, amount_cents, note, now, location_
     return cur.lastrowid
 
 
+def recent_staff_credits(db, location_id=None, limit=20):
+    """Recent manual credits given by staff (one location, or all for the admin)."""
+    return db.execute(
+        """
+        SELECT ct.id, ct.amount_cents, ct.note, ct.created_at,
+               u.full_name AS customer_name, u.email AS customer_email, u.phone AS customer_phone,
+               giver.full_name AS given_by_name,
+               COALESCE(l.name, 'All locations') AS location_name
+        FROM credit_transactions ct
+        JOIN users u        ON u.id = ct.user_id
+        LEFT JOIN users giver ON giver.id = ct.created_by
+        LEFT JOIN locations l ON l.id = ct.location_id
+        WHERE ct.reason = 'staff_credit'
+          AND (? IS NULL OR ct.location_id = ?)
+        ORDER BY ct.created_at DESC, ct.id DESC
+        LIMIT ?
+        """,
+        (location_id, location_id, limit),
+    ).fetchall()
+
+
 def record(db, user_id, amount_cents, reason, now, booking_id=None, location_id=None,
            note=None, created_by=None):
     """Add one ledger row. Positive adds credit, negative spends it."""

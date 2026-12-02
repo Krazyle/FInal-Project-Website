@@ -260,6 +260,14 @@ def _load_staff_for(db, actor, user_id):
     return target
 
 
+def staff_for(db, actor, user_id):
+    """One staff row if `actor` may manage it; otherwise None so the page returns 404."""
+    try:
+        return _load_staff_for(db, actor, user_id)
+    except AccountError:
+        return None
+
+
 def set_staff_active(db, actor, user_id, active):
     """Deactivate (or reactivate) a staff account. Their history stays."""
     with write_transaction(db):

@@ -169,7 +169,7 @@ main.container { padding-top: 24px; padding-bottom: 48px; min-height: 60vh; }
 .field { display: grid; gap: 6px; }
 .field label, .field-group legend { font-weight: 600; }
 
-.field input, .field select {
+.field input, .field select, .field textarea {
   width: 100%;
   min-height: var(--tap);
   padding: 8px 12px;
@@ -179,7 +179,7 @@ main.container { padding-top: 24px; padding-bottom: 48px; min-height: 60vh; }
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
 }
-.field input:focus, .field select:focus { border-color: var(--color-primary); }
+.field input:focus, .field select:focus, .field textarea:focus { border-color: var(--color-primary); }
 .has-error input { border-color: var(--color-error); }
 
 .field-group {
@@ -574,6 +574,7 @@ main.container { padding-top: 24px; padding-bottom: 48px; min-height: 60vh; }
 .affected-list { margin-bottom: 16px; }
 .affected-row { display: flex; justify-content: space-between; align-items: center; gap: 12px;
                 padding: 10px 14px; font-size: 0.95rem; }
+.history-lines { margin: 4px 0 0; padding-left: 18px; font-size: 0.9rem; color: var(--color-muted); }
 
 /* --- Footer ---------------------------------------------------------------- */
 

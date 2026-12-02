@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Manager: Front desk staff{% endblock %}
+
+{% block content %}
+{% include "manager/_nav.html" %}
+<h1 class="page-title">Front desk staff at {{ location_name }}</h1>
+<p class="muted">New accounts receive an invite code and choose their own password on the Forgot password page. Deactivating an account logs them out while keeping their history.</p>
+
+<div class="checkout">
+  <section class="card" aria-labelledby="invite-staff-heading">
+    <h2 id="invite-staff-heading">Invite front desk staff</h2>
+    {% if error %}
+      <div class="alert alert-error" role="alert">{{ error }}</div>
+    {% endif %}
+    <form class="form" method="post">
+      {{ ui.csrf() }}
+      {{ ui.field("full_name", "Full name", value=form.full_name, required=true, autocomplete="off") }}
+      {{ ui.field("email", "Work email", type="email", value=form.email, required=true, autocomplete="off") }}
+      {{ ui.field("phone", "Mobile number (optional)", value=form.phone, autocomplete="off",
+                  hint="11-digit PH mobile, e.g. 0917 123 4567") }}
+      <button class="btn btn-primary btn-block" type="submit">Send invite</button>
+    </form>
+  </section>
+
+  <section class="card" aria-labelledby="staff-list-heading">
+    <h2 id="staff-list-heading">Current accounts</h2>
+    {% if staff %}
+      <ul class="desk-list">
+        {% for s in staff %}
+          <li class="desk-booking">
+            <div class="desk-booking-main">
+              <p class="desk-booking-time">{{ s.full_name }}</p>
+              <p class="muted">{{ s.email }}{% if s.phone %} · {{ s.phone }}{% endif %}</p>
+              <p class="desk-badges">
+                {% if s.is_active %}
+                  <span class="badge status-checked-in">Active</span>
+                {% else %}
+                  <span class="badge status-cancelled">Deactivated</span>
+                {% endif %}
+              </p>
+            </div>
+            <div class="desk-actions">
+              <form method="post" action="{{ url_for('manager.toggle_staff', user_id=s.id) }}">
+                {{ ui.csrf() }}
+                <input type="hidden" name="active" value="{{ '0' if s.is_active else '1' }}">
+                <button class="btn btn-secondary btn-small" type="submit">
+                  {{ "Deactivate" if s.is_active else "Reactivate" }}
+                </button>
+              </form>
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted">No front desk accounts at {{ location_name }} yet.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

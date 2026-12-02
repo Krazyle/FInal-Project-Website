@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Manager: Give credit{% endblock %}
+
+{% block content %}
+{% include "manager/_nav.html" %}
+<h1 class="page-title">Give customer credit</h1>
+<p class="muted">Credits never expire and are applied first when the customer books. Every credit is recorded under {{ location_name }} with who gave it and why.</p>
+
+<div class="checkout">
+  <section class="card" aria-labelledby="give-credit-heading">
+    <h2 id="give-credit-heading">Add credit</h2>
+    {% if error %}
+      <div class="alert alert-error" role="alert">{{ error }}</div>
+    {% endif %}
+    {# POST keeps customer details out of the address bar. #}
+    <form class="form" method="post">
+      {{ ui.csrf() }}
+      {{ ui.field("customer", "Customer email or mobile number", value=form.customer, required=true,
+                  autocomplete="off") }}
+      {{ ui.field("amount", "Amount in pesos", value=form.amount, required=true, inputmode="decimal",
+                  hint="e.g. 250 or 150.50") }}
+      {{ ui.field("note", "Reason (required, kept on record)", value=form.note, required=true,
+                  autocomplete="off", hint="e.g. Rain interruption goodwill or lighting issue") }}
+      <button class="btn btn-primary btn-block" type="submit">Give credit</button>
+    </form>
+  </section>
+
+  <section class="card" aria-labelledby="recent-credits-heading">
+    <h2 id="recent-credits-heading">Recent credits at {{ location_name }}</h2>
+    {% if recent %}
+      <ul class="booking-list ledger">
+        {% for row in recent %}
+          <li>
+            <span>
+              <strong>{{ row.customer_name }}</strong>
+              <span class="muted">· {{ row.created_at }}</span><br>
+              <span class="muted">{{ row.note }} — by {{ row.given_by_name }}</span>
+            </span>
+            <strong class="amount-in">+{{ row.amount_cents | peso }}</strong>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="muted">No staff credits given at {{ location_name }} yet.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
