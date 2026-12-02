@@ -4,16 +4,21 @@
 {% block content %}
 <p class="back-link"><a href="{{ url_for('customer.index') }}">← All locations</a></p>
 
-<section class="hero">
-  <h1>{{ location.name }}</h1>
-  <p>{{ location.address }}, {{ location.barangay }}, Makati</p>
-  <p>Open {{ hour_label(location.open_hour) }} to {{ hour_label(location.close_hour) }}, every day</p>
+<section class="hero location-hero">
+  <div class="location-hero-main">
+    <p class="hero-eyebrow">{{ location.barangay }} · Makati City</p>
+    <h1>{{ location.name }}</h1>
+    <p>{{ location.address }}, {{ location.barangay }}, Makati</p>
+    <p class="muted">Open {{ hour_label(location.open_hour) }} to {{ hour_label(location.close_hour) }}, every day</p>
+  </div>
   {% if courts | selectattr("is_active") | list %}
-    <p><a class="btn btn-primary" href="{{ url_for('customer.availability', location_id=location.id) }}">See availability</a></p>
+    <p class="location-hero-cta">
+      <a class="btn btn-primary" href="{{ url_for('customer.availability', location_id=location.id) }}">See availability</a>
+    </p>
   {% endif %}
 </section>
 
-{# Space for the location's photo (Day 7). #}
+{# Space for the location's photo (Day 7 step 2). #}
 <div class="photo-placeholder" aria-hidden="true"></div>
 
 {% for sport, label in [("tennis", "Tennis"), ("pickleball", "Pickleball")] %}

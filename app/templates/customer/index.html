@@ -2,33 +2,45 @@
 {% block title %}Book tennis and pickleball courts{% endblock %}
 
 {% block content %}
-<section class="hero">
-  <h1>Tennis and pickleball courts across Makati</h1>
-  <p>{{ locations | length }} locations, open 6 AM to 10 PM. Book up to 14 days ahead.</p>
-  <p><a class="btn btn-primary" href="{{ url_for('customer.search') }}">Find a free court</a></p>
+<section class="hero hero-home">
+  <div class="hero-content">
+    <p class="hero-eyebrow">{{ locations | length }} Makati locations · Tennis &amp; Pickleball</p>
+    <h1>Tennis and pickleball courts across Makati</h1>
+    <p>{{ locations | length }} locations, open 6 AM to 10 PM. Book up to 14 days ahead.</p>
+    <p class="hero-actions">
+      <a class="btn btn-accent" href="{{ url_for('customer.search') }}">Find a free court</a>
+    </p>
+  </div>
 </section>
 
 <section aria-labelledby="locations-heading">
   <h2 id="locations-heading">Our locations</h2>
   <ul class="card-grid">
     {% for loc in locations %}
-      <li class="card">
-        <h3><a href="{{ url_for('customer.location', location_id=loc.id) }}">{{ loc.name }}</a></h3>
-        <p class="muted">{{ loc.address }}, {{ loc.barangay }}</p>
-        <p>
-          <span class="badge">{{ loc.tennis_courts }} tennis</span>
-          <span class="badge">{{ loc.pickleball_courts }} pickleball</span>
-        </p>
-        {% set total_courts = loc.tennis_courts + loc.pickleball_courts %}
-        {% if loc.open_courts == 0 %}
-          <p><span class="badge badge-closed">Temporarily closed</span></p>
-        {% else %}
-          <p>From <strong>{{ loc.from_rate_cents | peso }}</strong>/hour on weekdays</p>
-          {% if loc.open_courts < total_courts %}
-            {% set closed = total_courts - loc.open_courts %}
-            <p class="muted">{{ closed }} court{{ "s" if closed > 1 }} temporarily closed</p>
+      <li class="card location-card">
+        <a class="location-thumb-link" href="{{ url_for('customer.location', location_id=loc.id) }}" tabindex="-1" aria-hidden="true">
+          <div class="location-thumb">
+            <span class="location-thumb-tag">{{ loc.barangay }}</span>
+          </div>
+        </a>
+        <div class="location-card-body">
+          <h3><a href="{{ url_for('customer.location', location_id=loc.id) }}">{{ loc.name }}</a></h3>
+          <p class="muted">{{ loc.address }}, {{ loc.barangay }}</p>
+          <p class="location-badges">
+            <span class="badge">{{ loc.tennis_courts }} tennis</span>
+            <span class="badge">{{ loc.pickleball_courts }} pickleball</span>
+          </p>
+          {% set total_courts = loc.tennis_courts + loc.pickleball_courts %}
+          {% if loc.open_courts == 0 %}
+            <p><span class="badge badge-closed">Temporarily closed</span></p>
+          {% else %}
+            <p class="location-rate">From <strong>{{ loc.from_rate_cents | peso }}</strong>/hour on weekdays</p>
+            {% if loc.open_courts < total_courts %}
+              {% set closed = total_courts - loc.open_courts %}
+              <p class="muted">{{ closed }} court{{ "s" if closed > 1 }} temporarily closed</p>
+            {% endif %}
           {% endif %}
-        {% endif %}
+        </div>
       </li>
     {% endfor %}
   </ul>

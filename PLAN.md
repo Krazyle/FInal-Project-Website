@@ -194,7 +194,7 @@ One location is always under 1 s.
 - **Stack:** Flask, SQLite, Jinja templates, plain JavaScript, Chart.js. Hand-written SQL, no React.
 - **Mobile:** every page is designed for phones first. Tables turn into stacked cards, the availability grid scrolls sideways inside its own box, and charts resize with the screen.
 - **Images:** free stock photos (Unsplash, Pexels) as WebP, with a smaller version for phones and a larger one for desktops.
-- **Design:** to be decided. Colours and fonts live in one CSS file, so restyling is quick.
+- **Design (decided 2 Dec, Day 7):** **Modern Athletic Marketplace** — hard-court navy (`#0c1f3f`), court blue (`#1d5fd6`), crisp cool-gray page background (`#f3f6fb`), white cards, sporty tennis-ball lime accents (`#c8f031`), and geometric **Outfit** + **Plus Jakarta Sans** typography, unified across customer pages, staff pages, and dashboards. Photo hero on Home + thumbnails on all 10 location cards + banners on location pages. All tokens live in `:root` in `app/static/css/main.css` (linked with a `?v=` cache-busting query in `base.html`).
 - **Hosting:** a public GitHub repo, with the live site on PythonAnywhere's free tier. The free tier lasts 1 month, which covers the project. `seed.py` runs once on the server.
 - **Your manual edits:** keep them in separate Git commits, so the editor's note is easy to write.
 
@@ -240,12 +240,12 @@ Management logic goes next to what it manages: coupons → `coupons.py`, courts 
 1. **Cancelling a booking under the shared walk-in account:** only staff can do it, for a booking made by mistake, with a reason. The cash is handed back at the counter and recorded in `cash_refunds`, so revenue stays correct. No credit is given.
 2. **Coupons:** walk-ins under the shared walk-in account **can't** use coupons. Walk-ins booked under their own account can.
 
-## 7. Handoff: where we are (Day 6 complete, Wed 2 Dec)
+## 7. Handoff: where we are (Day 7 in progress, Wed 2 Dec)
 
-Read this, HANDOFF.md (notes for a new tool), CLAUDE.md (how code is written) and the sections above (business decisions) before continuing. **Next: Day 7** (design, WebP photos, phone testing, release & README — wait for the user's go-ahead).
+Read this, HANDOFF.md (notes for a new tool), CLAUDE.md (how code is written) and the sections above (business decisions) before continuing. **Next: Day 7 step 2** (responsive WebP photos — wait for the user's go-ahead).
 
 ### State
-- **Days 1–6 are done.** **783 tests pass.** Ready to push Steps 5–6 to GitHub.
+- **Days 1–6 and Day 7 step 1 are done.** **783 tests pass.** Day 6 is pushed to GitHub; Day 7 step 1 is committed locally.
 - **The live site is behind.** On PythonAnywhere: `git pull`, then `python seed.py` (the database structure changed since Day 2), then Reload on the Web tab. The free account must be extended before about **24 Dec**.
 - **Customer pages (Day 5)** are all in `customer.py`, templates in `templates/customer/`. Services: `venues.py`, `customer_bookings.py`, and the sign-up/verify/reset functions in `users.py`.
 - **Front desk pages (Day 6 step 1)** are in `desk.py`, templates in `templates/desk/`. New service functions in `frontdesk.py` (`booking_for_desk`, `find_bookings`, `find_customer`, `walk_in_summary`, the shared `DESK_BOOKING_SQL`) and `cancellations.staff_options`. `booking.latest_start` and `booking.ENDS_AT_SQL` hold the "which hour can still be sold" and "when a booking ends" rules once.
@@ -298,4 +298,7 @@ Day 6 is the biggest day; if it runs over, steps 4–5 can share Day 7 with the 
 - **Speed:** year-long whole-business views take about 4.6 s, and exports about 3.1 s (section 3). Accepted, with the Day 6 popup.
 
 ### Day 7
-Pick the design (edit the `:root` variables), free stock photos as WebP, phone testing, final upload, README for graders, the prompt log and the editor's note on manual changes.
+1. ✅ **Visual theme & layout** (done 2 Dec): applied the Modern Athletic Marketplace theme in `app/static/css/main.css` (navy header/footer, court-blue primary, lime CTAs/highlights, `Outfit` + `Plus Jakarta Sans`, tabular numbers), added `?v=20261202` cache-busting to `base.html`, upgraded Home hero + location card photo slots (`customer/index.html`, `customer/location.html`), and verified visually across customer, dashboard, and admin pages on `127.0.0.1:5001`.
+2. **(Next.) Responsive WebP photos:** free stock tennis/pickleball photos (Unsplash/Pexels) saved as phone + desktop WebP under `app/static/img/`, wired into Home hero, 10 location cards, and location pages.
+3. **Phone & desktop layout check:** test key pages across roles at mobile (`375×812`) and desktop (`1280×800`) widths and fix any layout issues.
+4. **Release & submission:** update `README.md` for graders (demo accounts, demo code, single-worker note, photo credits), run full test suite, push, and deploy to PythonAnywhere (`git pull`, `python seed.py`, Reload).
