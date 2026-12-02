@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+{% include "manager/_nav.html" %}
+<div class="auth-card">
+  <h1>{{ title }}</h1>
+  <p class="muted">Applies to all courts at {{ location_name }}. Existing bookings keep the price they were made at.</p>
+
+  {% if error %}
+    <div class="alert alert-error" role="alert">{{ error }}</div>
+  {% endif %}
+
+  <form class="form" method="post">
+    {{ ui.csrf() }}
+    {{ ui.field("name", "Event name", value=form.name, required=true, autocomplete="off",
+                hint="e.g. Weekend tournament or Rainy-day promo") }}
+    {{ ui.field("start_date", "Start date", type="date", value=form.start_date, required=true) }}
+    {{ ui.field("end_date", "End date", type="date", value=form.end_date, required=true) }}
+    {{ ui.field("multiplier", "Price multiplier", value=form.multiplier, required=true,
+                inputmode="decimal",
+                hint="1.25 = 25% more, 0.8 = 20% off, 0 = free. Cannot be negative.") }}
+    <button class="btn btn-primary btn-block" type="submit">{{ submit_label }}</button>
+  </form>
+
+  <p class="auth-switch"><a href="{{ url_for('manager.events_list') }}">Back to local events</a></p>
+</div>
+{% endblock %}

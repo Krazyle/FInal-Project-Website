@@ -40,11 +40,36 @@ from .timeutil import format_ts
 STAFF_ROLES = ("front_desk", "manager", "admin")
 STAFF_SOURCES = ("staff_for_customer", "business")
 CAN_SET_REFUND = ("manager", "admin")
+SOURCE_LABELS = {
+    "staff_for_customer": "The customer asked to cancel",
+    "business": "Business reason (rain, repairs, a mistake)",
+}
 SOURCE_NOTE = {
     "customer": "",
     "staff_for_customer": " (cancelled by staff for the customer)",
     "business": " (business cancellation)",
 }
+
+
+def parse_refund_percent(raw):
+    """Blank -> None (use the rule); whole number -> int; anything else -> BookingError."""
+    text = (raw or "").strip()
+    if not text:
+        return None
+    try:
+        return int(text)
+    except ValueError:
+        raise BookingError("The refund must be a whole percentage from 0 to 100.")
+
+
+def refund_summary(refund):
+    """Plain-English summary of what was refunded, for staff flash messages."""
+    given = refund["refund_cents"]
+    if not given:
+        return "Nothing refunded."
+    if refund["refund_type"] == "cash":
+        return f"Hand back {peso(given)} in cash."
+    return f"{peso(given)} was added to the customer's credit."
 
 
 def _decide(actor, row, now, source, refund_percent):

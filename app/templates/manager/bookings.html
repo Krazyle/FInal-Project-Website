@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Manager: Cancel a booking{% endblock %}
+
+{% block content %}
+{% include "manager/_nav.html" %}
+<h1 class="page-title">Find a booking to cancel</h1>
+<p class="muted">As a manager, you can cancel any booking at {{ location_name }} that hasn't ended yet and set any refund from 0% to 100%.</p>
+
+{# POST, so customers' names and phone numbers never end up in the address bar. #}
+<form class="form search-form" method="post">
+  {{ ui.csrf() }}
+  {{ ui.field("q", "Booking number, or the customer's name, email or mobile number",
+              value=text, error=error, autocomplete="off",
+              hint="Shows this location's bookings that haven't ended yet.") }}
+  <button class="btn btn-primary" type="submit">Find</button>
+</form>
+
+{% if results is not none %}
+  <h2>{{ results | length }} match{{ "es" if results | length != 1 }}</h2>
+  {% if results %}
+    <ul class="desk-list">
+      {% for b in results %}
+        <li class="desk-booking" id="booking-{{ b.id }}">
+          <div class="desk-booking-main">
+            <p class="desk-booking-time">
+              {{ b.booking_date | long_date }}, {{ hour_label(b.start_hour) }} to {{ hour_label(b.end_hour) }} · {{ b.court_name }}
+            </p>
+            <p><strong>{{ b.customer_name }}</strong>
+              {% if b.customer_phone %}<span class="muted">· {{ b.customer_phone }}</span>{% endif %}
+              <span class="muted">· #{{ b.id }} · {{ b.total_cents | peso }}</span></p>
+          </div>
+          <div class="desk-actions">
+            <a class="btn btn-secondary btn-small" href="{{ url_for('manager.cancel_booking', booking_id=b.id) }}">Cancel…</a>
+          </div>
+        </li>
+      {% endfor %}
+    </ul>
+    {% if results | length == limit %}
+      <p class="hint">Showing the first {{ limit }}. Type more of the name to narrow it down.</p>
+    {% endif %}
+  {% else %}
+    <p>No upcoming bookings here match “{{ text }}”.</p>
+  {% endif %}
+{% endif %}
+{% endblock %}

@@ -177,18 +177,57 @@ def _load_court_for(db, actor, court_id):
     return court
 
 
+def court_for(db, actor, court_id):
+    """
+    One court (with location_name) if `actor` may turn it on or off; otherwise
+    None, so a page can return 404 without confirming another location's court.
+    """
+    if actor["role"] not in CAN_TURN_COURTS_ON_OFF:
+        return None
+    row = db.execute(
+        """SELECT c.*, l.name AS location_name
+           FROM courts c JOIN locations l ON l.id = c.location_id
+           WHERE c.id = ?""",
+        (court_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    if actor["role"] == "manager" and row["location_id"] != actor["location_id"]:
+        return None
+    return row
+
+
 def upcoming_bookings(db, court_id, now):
     """Confirmed bookings on this court that haven't started yet, soonest first."""
     return db.execute(
         """
-        SELECT b.id, b.user_id, b.total_cents, b.booking_date, b.start_hour
+        SELECT b.id, b.user_id, b.total_cents, b.booking_date, b.start_hour, b.end_hour,
+               COALESCE(b.walk_in_name, u.full_name) AS customer_name
         FROM bookings b
+        JOIN users u ON u.id = b.user_id
         WHERE b.court_id = ? AND b.status = 'confirmed'
           AND b.booking_date || ' ' || printf('%02d:00:00', b.start_hour) > ?
         ORDER BY b.booking_date, b.start_hour
         """,
         (court_id, format_ts(now)),
     ).fetchall()
+
+
+def turn_off_preview(db, actor, court_id, now):
+    """
+    What the turn-off confirmation page shows: the court, its upcoming bookings
+    that will be cancelled, and their total refund in centavos. None if the
+    court isn't found or isn't at the manager's location.
+    """
+    court = court_for(db, actor, court_id)
+    if court is None:
+        return None
+    bookings = upcoming_bookings(db, court_id, now)
+    return {
+        "court": court,
+        "bookings": bookings,
+        "total_refund_cents": sum(b["total_cents"] for b in bookings),
+    }
 
 
 def turn_off_court(db, actor, court_id, reason, now):

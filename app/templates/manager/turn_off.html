@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Turn off {{ preview.court.name }}{% endblock %}
+
+{% block content %}
+{% include "manager/_nav.html" %}
+<div class="auth-card">
+  <h1>Turn off {{ preview.court.name }}?</h1>
+  <p class="muted">{{ preview.court.location_name }} · {{ preview.court.sport | capitalize }} · {{ "Indoor" if preview.court.is_indoor else "Outdoor" }}</p>
+
+  {% if error %}
+    <div class="alert alert-error" role="alert">{{ error }}</div>
+  {% endif %}
+
+  {% if not preview.court.is_active %}
+    <p>This court is already temporarily closed.</p>
+  {% else %}
+    {% if preview.bookings %}
+      <div class="alert alert-info" role="status">
+        <strong>{{ preview.bookings | length }} upcoming booking{{ "s" if preview.bookings | length != 1 }}</strong>
+        will be cancelled with a 100% refund ({{ preview.total_refund_cents | peso }} total).
+        Games already in progress will finish normally.
+      </div>
+      <ul class="booking-list affected-list">
+        {% for b in preview.bookings %}
+          <li class="affected-row">
+            <span>
+              <strong>#{{ b.id }}</strong> · {{ b.customer_name }}<br>
+              <span class="muted">{{ b.booking_date | long_date }}, {{ hour_label(b.start_hour) }} to {{ hour_label(b.end_hour) }}</span>
+            </span>
+            <span>{{ b.total_cents | peso }}</span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p>No upcoming bookings will be affected.</p>
+    {% endif %}
+
+    <form class="form" method="post">
+      {{ ui.csrf() }}
+      {{ ui.field("reason", "Reason for closing (required, kept on record)",
+                  value=form.get("reason", ""), required=true, autocomplete="off",
+                  hint="Customers only see “Temporarily closed”, never this note.") }}
+      <button class="btn btn-primary btn-block" type="submit">
+        {% if preview.bookings %}
+          Turn off and cancel {{ preview.bookings | length }} booking{{ "s" if preview.bookings | length != 1 }}
+        {% else %}
+          Turn court off
+        {% endif %}
+      </button>
+    </form>
+  {% endif %}
+
+  <p class="auth-switch"><a href="{{ url_for('manager.home') }}">Keep it open</a></p>
+</div>
+{% endblock %}

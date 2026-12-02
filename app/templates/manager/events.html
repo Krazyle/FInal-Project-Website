@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Manager: Local events{% endblock %}
+
+{% block content %}
+{% include "manager/_nav.html" %}
+<div class="page-head">
+  <h1 class="page-title">Local events</h1>
+  <a class="btn btn-primary btn-small" href="{{ url_for('manager.new_event') }}">Add local event</a>
+</div>
+<p class="muted">Local events change court rates at {{ location_name }}. Holidays apply to all locations (managed by the admin); if a local event overlaps a holiday, the local event wins.</p>
+
+<p class="hint">
+  {% if include_past %}
+    Showing past events too. <a href="{{ url_for('manager.events_list') }}">Hide past</a>
+  {% else %}
+    Showing current and upcoming only. <a href="{{ url_for('manager.events_list', past=1) }}">Show past</a>
+  {% endif %}
+</p>
+
+{% if events %}
+  <ul class="desk-list">
+    {% for e in events %}
+      <li class="desk-booking">
+        <div class="desk-booking-main">
+          <p class="desk-booking-time">{{ e.name }}</p>
+          <p>
+            {{ e.start_date | long_date }}{% if e.end_date != e.start_date %} to {{ e.end_date | long_date }}{% endif %}
+            · <strong>{{ "%g" | format(e.multiplier) }}×</strong>{% if e.multiplier == 0 %} (free){% endif %}
+          </p>
+          <p class="desk-badges">
+            {% if e.location_id is none %}
+              <span class="badge">Holiday · All locations</span>
+            {% else %}
+              <span class="badge">Local event</span>
+            {% endif %}
+            {% if e.status == "happening" %}
+              <span class="badge status-checked-in">Happening now</span>
+            {% elif e.status == "past" %}
+              <span class="badge status-cancelled">Past</span>
+            {% else %}
+              <span class="badge">Upcoming</span>
+            {% endif %}
+          </p>
+        </div>
+        {% if e.can_edit or e.can_end_early %}
+          <div class="desk-actions">
+            {% if e.can_edit %}
+              <a class="btn btn-secondary btn-small" href="{{ url_for('manager.edit_event', event_id=e.id) }}">Edit</a>
+              <form method="post" action="{{ url_for('manager.delete_event', event_id=e.id) }}">
+                {{ ui.csrf() }}
+                <button class="btn btn-secondary btn-small" type="submit">Remove</button>
+              </form>
+            {% endif %}
+            {% if e.can_end_early %}
+              <form method="post" action="{{ url_for('manager.end_event', event_id=e.id) }}">
+                {{ ui.csrf() }}
+                <button class="btn btn-secondary btn-small" type="submit">End today</button>
+              </form>
+            {% endif %}
+          </div>
+        {% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p>No {{ "events or holidays" if include_past else "current or upcoming events or holidays" }} here.</p>
+{% endif %}
+{% endblock %}

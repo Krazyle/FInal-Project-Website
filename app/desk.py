@@ -26,8 +26,6 @@ from .filters import peso
 bp = Blueprint("desk", __name__, url_prefix="/desk")
 
 DESK_PAGE_ROLES = ("front_desk", "manager")
-SOURCE_LABELS = {"staff_for_customer": "The customer asked to cancel",
-                 "business": "Business reason (rain, repairs, a mistake)"}
 
 
 def _whole_number(text):
@@ -197,19 +195,19 @@ def cancel(booking_id):
     error, status, chosen = None, 200, request.form.get("source")
     if request.method == "POST":
         try:
+            custom_pct = cancellations.parse_refund_percent(request.form.get("refund_percent"))
+            expected = None if custom_pct is not None else _whole_number(request.form.get(f"expected_{chosen}"))
             refund = cancellations.cancel_booking(
                 db, booking_id, g.user, now, reason=request.form.get("reason"), source=chosen,
-                expected_refund_cents=_whole_number(request.form.get(f"expected_{chosen}")))
+                refund_percent=custom_pct, expected_refund_cents=expected)
         except RuleError as e:
             error, status = str(e), 422
         else:
-            given = refund["refund_cents"]
-            back = ("Nothing refunded." if not given else
-                    f"Hand back {peso(given)} in cash." if refund["refund_type"] == "cash" else
-                    f"{peso(given)} was added to the customer's credit.")
-            flash(f"Booking #{booking_id} cancelled. {back}", "success")
+            flash(f"Booking #{booking_id} cancelled. {cancellations.refund_summary(refund)}", "success")
             return redirect(url_for("desk.home"))
     return render_template("desk/cancel.html", booking=row, chosen=chosen,
                            options=cancellations.staff_options(db, booking_id, g.user, now),
-                           source_labels=SOURCE_LABELS, form=request.form, error=error,
+                           source_labels=cancellations.SOURCE_LABELS,
+                           can_set_refund=g.user["role"] in cancellations.CAN_SET_REFUND,
+                           back_url=url_for("desk.home"), form=request.form, error=error,
                            hour_label=hour_label), status

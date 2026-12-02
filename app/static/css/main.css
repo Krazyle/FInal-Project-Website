@@ -566,6 +566,15 @@ main.container { padding-top: 24px; padding-bottom: 48px; min-height: 60vh; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 
+/* --- Manager and admin pages (step 4+) ------------------------------------ */
+
+.page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+             gap: 8px 16px; margin-top: 16px; }
+.page-head .page-title { margin-top: 0; }
+.affected-list { margin-bottom: 16px; }
+.affected-row { display: flex; justify-content: space-between; align-items: center; gap: 12px;
+                padding: 10px 14px; font-size: 0.95rem; }
+
 /* --- Footer ---------------------------------------------------------------- */
 
 .site-footer {

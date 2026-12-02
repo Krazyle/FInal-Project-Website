@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% import "macros.html" as ui %}
+{% block title %}Manager: Courts{% endblock %}
+
+{% block content %}
+{% include "manager/_nav.html" %}
+<h1 class="page-title">Courts at {{ location_name }}</h1>
+<p class="muted">Turn a court off for repairs or weather (upcoming bookings are cancelled with a 100% refund; games in progress finish normally). Only the admin can add courts or change rates.</p>
+
+<ul class="desk-list">
+  {% for c in courts %}
+    <li class="desk-booking">
+      <div class="desk-booking-main">
+        <p class="desk-booking-time">{{ c.name }}</p>
+        <p class="muted">
+          {{ c.sport | capitalize }} · {{ "Indoor" if c.is_indoor else "Outdoor" }} ·
+          Weekday {{ c.weekday_rate_cents | peso }}/hr · Weekend {{ c.weekend_rate_cents | peso }}/hr
+        </p>
+        <p class="desk-badges">
+          {% if c.is_active %}
+            <span class="badge status-checked-in">Open</span>
+          {% else %}
+            <span class="badge badge-closed">Temporarily closed</span>
+          {% endif %}
+        </p>
+      </div>
+      <div class="desk-actions">
+        {% if c.is_active %}
+          <a class="btn btn-secondary btn-small" href="{{ url_for('manager.turn_off_court', court_id=c.id) }}">Turn off…</a>
+        {% else %}
+          <form method="post" action="{{ url_for('manager.turn_on_court', court_id=c.id) }}">
+            {{ ui.csrf() }}
+            <button class="btn btn-primary btn-small" type="submit">Turn back on</button>
+          </form>
+        {% endif %}
+      </div>
+    </li>
+  {% endfor %}
+</ul>
+{% endblock %}

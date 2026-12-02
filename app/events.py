@@ -143,6 +143,27 @@ def end_early(db, actor, adjustment_id, now):
         db.execute("UPDATE pricing_adjustments SET end_date = ? WHERE id = ?", (today, adjustment_id))
 
 
+def get_for(db, actor, adjustment_id, now):
+    """
+    One holiday or event if `actor` may manage it, with status/can_edit flags;
+    otherwise None, so a page can return 404 without exposing other locations.
+    """
+    row = db.execute(
+        """SELECT a.*, COALESCE(l.name, 'All locations') AS location_name
+           FROM pricing_adjustments a
+           LEFT JOIN locations l ON l.id = a.location_id
+           WHERE a.id = ?""",
+        (adjustment_id,),
+    ).fetchone()
+    if row is None or not _can_manage(actor, row["location_id"]):
+        return None
+    today = now.date().isoformat()
+    item = dict(row)
+    item["can_edit"] = row["start_date"] > today
+    item["can_end_early"] = row["start_date"] <= today < row["end_date"]
+    return item
+
+
 def list_for(db, actor, now, include_past=False):
     """
     What this person sees: the admin everything, a manager the holidays plus

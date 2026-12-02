@@ -38,6 +38,11 @@
           {% endif %}
         {% endfor %}
       </fieldset>
+      {% if can_set_refund %}
+        {{ ui.field("refund_percent", "Custom refund % (optional, 0–100)",
+                    value=form.get("refund_percent", ""), inputmode="numeric",
+                    hint="Leave blank to use the rule above.") }}
+      {% endif %}
       {{ ui.field("reason", "Reason (required, kept on record)", value=form.get("reason", ""), autocomplete="off") }}
       <button class="btn btn-primary btn-block" type="submit">Cancel the booking</button>
     </form>
@@ -45,6 +50,6 @@
     {# Every reason was refused for the same cause (e.g. already ended): say it once. #}
     <p>{{ (options.values() | first).error }}</p>
   {% endif %}
-  <p class="auth-switch"><a href="{{ url_for('desk.home') }}">Keep the booking</a></p>
+  <p class="auth-switch"><a href="{{ back_url or url_for('desk.home') }}">Keep the booking</a></p>
 </div>
 {% endblock %}
