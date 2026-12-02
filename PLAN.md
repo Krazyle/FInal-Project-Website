@@ -242,10 +242,10 @@ Management logic goes next to what it manages: coupons → `coupons.py`, courts 
 
 ## 7. Handoff: where we are (Day 7 in progress, Wed 2 Dec)
 
-Read this, HANDOFF.md (notes for a new tool), CLAUDE.md (how code is written) and the sections above (business decisions) before continuing. **Next: Day 7 step 3** (phone & desktop layout check — wait for the user's go-ahead).
+Read this, HANDOFF.md (notes for a new tool), CLAUDE.md (how code is written) and the sections above (business decisions) before continuing. **Next: Day 7 step 4** (final README, full test suite, and PythonAnywhere release — wait for the user's go-ahead).
 
 ### State
-- **Days 1–6 and Day 7 steps 1–2 are done.** **784 tests pass.** Day 7 steps 1–2 are committed locally.
+- **Days 1–6 and Day 7 steps 1–3 are done.** **784 tests pass.** Day 7 steps 1–2 are pushed to GitHub; step 3 is committed locally.
 - **The live site is behind.** On PythonAnywhere: `git pull`, then `python seed.py` (the database structure changed since Day 2), then Reload on the Web tab. The free account must be extended before about **24 Dec**.
 - **Customer pages (Day 5)** are all in `customer.py`, templates in `templates/customer/`. Services: `venues.py`, `customer_bookings.py`, and the sign-up/verify/reset functions in `users.py`.
 - **Front desk pages (Day 6 step 1)** are in `desk.py`, templates in `templates/desk/`. New service functions in `frontdesk.py` (`booking_for_desk`, `find_bookings`, `find_customer`, `walk_in_summary`, the shared `DESK_BOOKING_SQL`) and `cancellations.staff_options`. `booking.latest_start` and `booking.ENDS_AT_SQL` hold the "which hour can still be sold" and "when a booking ends" rules once.
@@ -300,5 +300,5 @@ Day 6 is the biggest day; if it runs over, steps 4–5 can share Day 7 with the 
 ### Day 7
 1. ✅ **Visual theme & layout** (done 2 Dec): applied the Modern Athletic Marketplace theme in `app/static/css/main.css` (navy header/footer, court-blue primary, lime CTAs/highlights, `Outfit` + `Plus Jakarta Sans`, tabular numbers), added `?v=20261202` cache-busting to `base.html`, upgraded Home hero + location card photo slots (`customer/index.html`, `customer/location.html`), and verified visually across customer, dashboard, and admin pages on `127.0.0.1:5001`.
 2. ✅ **Responsive WebP photos** (done 2 Dec): downloaded 11 unique free Unsplash tennis/pickleball court photos (1 Home hero + 1 per Makati location), converted each to phone (`-sm.webp`, 640×360 / 768×432) and desktop (`-lg.webp`, 1280×720 / 1440×640) WebP files in `app/static/img/`, added `venues.LOCATION_PHOTOS` + `photo_for` with `hero` fallback, wired `srcset`/`sizes` + `loading="lazy"` on Home and Location pages, added a test verifying all WebP files exist, and verified every image loads HTTP 200 in the browser.
-3. **(Next.) Phone & desktop layout check:** test key pages across roles at mobile (`375×812`) and desktop (`1280×800`) widths and fix any layout issues.
-4. **Release & submission:** update `README.md` for graders (demo accounts, demo code, single-worker note, photo credits), run full test suite, push, and deploy to PythonAnywhere (`git pull`, `python seed.py`, Reload).
+3. ✅ **Phone & desktop layout check** (done 2 Dec): audited all roles at phone width (`375×812`) on `127.0.0.1:5001` (Home + mobile Menu toggle, Location, Availability, Search, Checkout, My bookings, Account, Front desk, Manager, Admin, Dashboard). Caught and fixed two mobile horizontal-overflow bugs: wrapped the dashboard's `Tennis and pickleball` table in `.table-scroll` (`templates/dashboard/index.html`) and added `min-width: 0` on grid children (`.checkout > *`, `.chart-pair > *`, `.card-grid > *`), `overflow-wrap: anywhere` on `.desk-booking-main` & `.ledger li > span`, `overflow-x: auto` on `.chart-table`, and `min-height: 40px` on `.filter-tabs a` (`static/css/main.css`, bumped to `?v=20261202c`). Re-verified zero page-level horizontal overflow on every page.
+4. **(Next.) Release & submission:** update `README.md` for graders (demo accounts, demo code, single-worker note, photo credits), run full test suite, push, and deploy to PythonAnywhere (`git pull`, `python seed.py`, Reload).

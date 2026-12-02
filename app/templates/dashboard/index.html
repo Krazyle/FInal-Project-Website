@@ -171,7 +171,7 @@
   <div class="chart-pair">
     {{ bar_chart("chart-by-place", "Revenue by " ~ ("location" if data.places_are == "locations" else "court"),
                  data.by_place, "name", "revenue_cents") }}
-    <div class="card">
+    <div class="card table-scroll" tabindex="0">
       <h3 class="chart-title">Tennis and pickleball</h3>
       <table class="data-table">
         <thead><tr><th scope="col"></th><th scope="col">Revenue</th><th scope="col">Played</th><th scope="col">Occupancy</th></tr></thead>
