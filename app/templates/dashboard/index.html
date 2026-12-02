@@ -11,7 +11,8 @@
 
 {# The filter: a GET form, so any view can be bookmarked. data-auto-update
    reloads as soon as a choice changes; without JavaScript, press "Show". #}
-<form class="dashboard-filter" method="get" data-auto-update>
+<form class="dashboard-filter" method="get" data-auto-update data-slow-check
+      data-slow-days="{{ slow_days }}" data-today="{{ today.isoformat() }}">
   <div class="field">
     <label for="range">Dates</label>
     <select id="range" name="range">
@@ -55,6 +56,27 @@
   {{ previous.start | long_date }} to {{ previous.end | long_date }}.
   Figures count bookings by the day they're played.
 </p>
+
+<details class="card export-panel">
+  <summary>Download CSV ({{ export_sections | length + 1 }} files)</summary>
+  <div id="export-error" class="alert alert-error" role="alert" hidden></div>
+  <div class="export-raw">
+    <a class="btn btn-primary btn-small"
+       href="{{ url_for('dashboard.export_csv', name=raw_export[0], **export_params) }}"
+       data-csv-download data-export-label="{{ raw_export[1] }}" data-filename="{{ raw_export[0] }}.csv">
+      {{ raw_export[1] }}
+    </a>
+    <p class="hint">One row per booking, customers by ID only. Revenue and refund columns match the dashboard totals.</p>
+  </div>
+  <ul class="export-list">
+    {% for key, title in export_sections %}
+      <li>
+        <a href="{{ url_for('dashboard.export_csv', name=key, **export_params) }}"
+           data-csv-download data-export-label="{{ title }}" data-filename="{{ key }}.csv">{{ title }}</a>
+      </li>
+    {% endfor %}
+  </ul>
+</details>
 
 {% for section in sections %}
   <section class="dashboard-section" aria-labelledby="section-{{ loop.index }}">
@@ -110,7 +132,9 @@
   <figure class="card chart-card">
     <figcaption class="chart-title">
       Revenue by {{ data.group }}, tennis and pickleball
-      <form class="chart-group" method="get" data-auto-update>
+      <form class="chart-group" method="get" data-auto-update data-slow-check
+            data-slow-days="{{ slow_days }}" data-today="{{ today.isoformat() }}"
+            data-whole-business="{{ '1' if scope.location_id is none else '0' }}">
         {# The dashboard's current choices (not the address, which may hold ignored ones). #}
         <input type="hidden" name="range" value="{{ period.key }}">
         <input type="hidden" name="start" value="{{ period.start.isoformat() }}">
@@ -259,9 +283,17 @@
     </div>
   </section>
 {% endif %}
+<div id="loading-overlay" class="loading-overlay" role="status" aria-live="polite" hidden>
+  <div class="card loading-card">
+    <div class="spinner" aria-hidden="true"></div>
+    <p class="loading-title" data-loading-title>Loading dashboard…</p>
+    <p class="muted loading-note" data-loading-note>Large date ranges can take a few seconds. Please wait and don't refresh the page.</p>
+  </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>
   <script src="{{ url_for('static', filename='js/charts.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/dashboard.js') }}" defer></script>
 {% endblock %}

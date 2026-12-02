@@ -14,11 +14,14 @@ package's own layer rules are untouched.
 from datetime import date
 
 from . import venues
-from .analytics import channels, customers, locations, losses, promotions, revenue, trends, utilization
+from .analytics import (channels, customers, export, locations, losses, promotions, revenue,
+                        trends, utilization)
 from .analytics.common import GROUPINGS
 from .analytics.periods import CHOICES, Period, PeriodError, get_period
 
 DEFAULT_RANGE = "30d"          # PLAN.md: dashboards open on the last 30 days
+SLOW_DAYS = 90                 # longer ranges (or whole-business views) show the loading popup
+RAW_EXPORT = ("bookings", "All bookings (raw data)")
 
 # The headline tiles, in order: (section, figure, label, kind, better).
 #   kind:   money (centavos), count, rate (a fraction; its change is in points)
@@ -76,6 +79,11 @@ def _parse_date(text):
         return None
 
 
+def parse_period(key, start_text, end_text, today):
+    """Build the requested period (defaulting to 30 days); raises PeriodError if unusable."""
+    return get_period(key or DEFAULT_RANGE, today, _parse_date(start_text), _parse_date(end_text))
+
+
 def choose_period(key, start_text, end_text, today):
     """
     The period asked for in the filter, as (period, notice). Nothing asked
@@ -83,9 +91,8 @@ def choose_period(key, start_text, end_text, today):
     custom range with missing or backwards dates, longer than two years)
     also falls back to the last 30 days, and the notice says why.
     """
-    key = key or DEFAULT_RANGE
     try:
-        return get_period(key, today, _parse_date(start_text), _parse_date(end_text)), None
+        return parse_period(key, start_text, end_text, today), None
     except PeriodError as e:
         return get_period(DEFAULT_RANGE, today), f"{e} Showing the last 30 days instead."
 
@@ -200,3 +207,49 @@ def charts(db, period: Period, location_id=None, group="day"):
                    else None,
         "rankings": rankings,
     }
+
+
+# --- CSV exports (step 3) --------------------------------------------------------------------
+
+def export_choices(location_id):
+    """Section CSV exports available for this scope: [(name, title)]."""
+    return [(name, title) for name, (title, _, _) in export.SECTIONS.items()
+            if location_id is None or name != "locations"]
+
+
+def check_export(user, sc, name, period: Period):
+    """
+    Validate that this user and scope may export `name`, and return the filename.
+    Raises PermissionError (admin-only), LookupError (unknown), or ExportError
+    (location comparison narrowed to one location).
+    """
+    if name == "bookings":
+        pass
+    elif name in export.SECTIONS:
+        if name == "locations":
+            if user["role"] != "admin":
+                raise PermissionError("Only the admin can export the location comparison.")
+            if sc["location_id"] is not None:
+                raise export.ExportError("The location comparison is for the whole business only.")
+    else:
+        raise LookupError("Unknown export.")
+    place = sc["name"] if sc["location_id"] is not None else None
+    return export.filename(name, period, place)
+
+
+def export_lines(db, name, period: Period, location_id=None):
+    """Streaming CSV lines for a validated export name."""
+    if name == "bookings":
+        return export.bookings_csv(db, period, location_id)
+    return export.section_csv(db, name, period, location_id)
+
+
+def export_csv(db, user, name, period: Period, asked_location=None):
+    """
+    Validate access and build a streaming CSV export: (lines_generator, filename).
+    Managers always export their own location; the location comparison is
+    admin-only (whole business).
+    """
+    sc = scope(db, user, asked_location)
+    fname = check_export(user, sc, name, period)
+    return export_lines(db, name, period, sc["location_id"]), fname

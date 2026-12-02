@@ -21,13 +21,17 @@ So at Alpha:
   customers  Ana and Ben active (2 vs 1); new: Ben this week, Ana the week before (1 vs 1)
 The whole business adds E: revenue ₱1,800.
 """
+import csv
+import io
 import re
 from datetime import date
+from decimal import Decimal
 
 import pytest
 
 from app import create_app, dashboard, timeutil
-from app.analytics.periods import get_period
+from app.analytics.export import ExportError
+from app.analytics.periods import PeriodError, get_period
 from app.filters import percent, signed
 from conftest import NOW, add_booking, user
 
@@ -263,3 +267,151 @@ def test_the_page_shows_the_charts_and_their_tables(app, bookings):
     assert "Locations compared" not in html                       # the admin's comparison
     assert "cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" in html
     assert "Locations compared" in page(app, ADMIN)[1]
+
+
+# --- Long ranges and CSV downloads (step 3) -----------------------------------------------------
+# Same bookings: Alpha has A (₱500), B (₱800), C (cancelled, ₱500 refunded) -> ₱1,300 revenue;
+# Bravo has E (₱500); whole business -> ₱1,800 revenue.
+
+def read_csv_bytes(raw):
+    assert raw.startswith(b"\xef\xbb\xbf")                        # UTF-8 BOM for Excel
+    return list(csv.reader(io.StringIO(raw.decode("utf-8-sig"))))
+
+
+def download(app, user_id, url):
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session["user_id"] = user_id
+    return client.get(url)
+
+
+def test_export_choices_includes_locations_only_for_whole_business():
+    all_keys = [k for k, _ in dashboard.export_choices(None)]
+    one_keys = [k for k, _ in dashboard.export_choices(1)]
+    assert "locations" in all_keys and "locations" not in one_keys
+    assert len(all_keys) == len(one_keys) + 1
+
+
+def test_manager_export_forces_own_location_and_blocks_locations(db, bookings):
+    mgr = user(db, MGR_ALPHA)
+    lines, fname = dashboard.export_csv(db, mgr, "bookings", WEEK, asked_location=2)
+    assert fname == "bookings_alpha_2026-11-20_2026-11-26.csv"
+    rows = read_csv_bytes("".join(lines).encode("utf-8"))
+    col = {h: i for i, h in enumerate(rows[0])}
+    assert {r[col["location"]] for r in rows[1:]} == {"Alpha"}
+    assert sum(Decimal(r[col["revenue"]]) for r in rows[1:]) == Decimal("1300.00")
+    with pytest.raises(PermissionError):
+        dashboard.export_csv(db, mgr, "locations", WEEK)
+
+
+def test_admin_export_supports_whole_business_and_one_location(db, bookings):
+    admin = user(db, ADMIN)
+    lines, fname = dashboard.export_csv(db, admin, "bookings", WEEK)
+    assert fname == "bookings_all_2026-11-20_2026-11-26.csv"
+    rows = read_csv_bytes("".join(lines).encode("utf-8"))
+    col = {h: i for i, h in enumerate(rows[0])}
+    assert sum(Decimal(r[col["revenue"]]) for r in rows[1:]) == Decimal("1800.00")
+
+    loc_lines, loc_fname = dashboard.export_csv(db, admin, "locations", WEEK)
+    assert loc_fname == "locations_all_2026-11-20_2026-11-26.csv"
+    loc_rows = read_csv_bytes("".join(loc_lines).encode("utf-8"))
+    assert [r[0] for r in loc_rows[1:]] == ["Alpha", "Bravo"]
+
+    bravo_lines, bravo_fname = dashboard.export_csv(db, admin, "bookings", WEEK, asked_location=2)
+    assert bravo_fname == "bookings_bravo_2026-11-20_2026-11-26.csv"
+    bravo_rows = read_csv_bytes("".join(bravo_lines).encode("utf-8"))
+    assert sum(Decimal(r[col["revenue"]]) for r in bravo_rows[1:]) == Decimal("500.00")
+    with pytest.raises(ExportError):
+        dashboard.export_csv(db, admin, "locations", WEEK, asked_location=2)
+
+
+@pytest.mark.parametrize("who", [ANA, DESK])
+def test_nobody_else_can_export_csv(db, who):
+    with pytest.raises(PermissionError):
+        dashboard.export_csv(db, user(db, who), "bookings", WEEK)
+
+
+def test_unknown_export_raises_lookup_error(db):
+    with pytest.raises(LookupError):
+        dashboard.export_csv(db, user(db, ADMIN), "passwords", WEEK)
+
+
+def test_parse_period_defaults_and_rejects_bad_ranges():
+    assert dashboard.parse_period(None, None, None, TODAY).key == "30d"
+    with pytest.raises(PeriodError):
+        dashboard.parse_period("custom", "2026-11-10", "2026-11-01", TODAY)
+
+
+@pytest.mark.parametrize("who, status", [(MGR_ALPHA, 200), (ADMIN, 200), (DESK, 403), (ANA, 403)])
+def test_who_can_download_exports(app, who, status):
+    assert download(app, who, "/dashboard/export/bookings?range=7d").status_code == status
+
+
+def test_visitors_log_in_before_exporting(app):
+    res = app.test_client().get("/dashboard/export/bookings?range=7d")
+    assert res.status_code == 302 and res.headers["Location"].startswith("/login")
+
+
+def test_manager_download_matches_dashboard_and_ignores_location_param(app, bookings):
+    res = download(app, MGR_ALPHA, "/dashboard/export/bookings?range=7d&location=2")
+    assert res.status_code == 200
+    assert res.mimetype == "text/csv"
+    assert res.headers["Content-Disposition"] == 'attachment; filename="bookings_alpha_2026-11-20_2026-11-26.csv"'
+    assert res.headers["Cache-Control"] == "no-store"
+    rows = read_csv_bytes(res.data)
+    col = {h: i for i, h in enumerate(rows[0])}
+    assert sum(Decimal(r[col["revenue"]]) for r in rows[1:]) == Decimal("1300.00")
+    assert sum(Decimal(r[col["refunded"]] or "0") for r in rows[1:]) == Decimal("500.00")
+    assert b"Ana" not in res.data and b"Ben" not in res.data       # customers by ID only
+
+
+def test_manager_cannot_download_location_comparison(app, bookings):
+    assert download(app, MGR_ALPHA, "/dashboard/export/locations?range=7d").status_code == 403
+
+
+def test_admin_downloads_location_comparison_and_scoped_section(app, bookings):
+    res = download(app, ADMIN, "/dashboard/export/locations?range=7d")
+    assert res.status_code == 200
+    assert 'filename="locations_all_2026-11-20_2026-11-26.csv"' in res.headers["Content-Disposition"]
+    rows = read_csv_bytes(res.data)
+    assert [(r[0], r[1]) for r in rows[1:]] == [("Alpha", "1300.00"), ("Bravo", "500.00")]
+
+    assert download(app, ADMIN, "/dashboard/export/locations?range=7d&location=2").status_code == 400
+    sec = download(app, ADMIN, "/dashboard/export/revenue_by_court?range=7d&location=2")
+    assert sec.status_code == 200
+    assert 'filename="revenue_by_court_bravo_2026-11-20_2026-11-26.csv"' in sec.headers["Content-Disposition"]
+    sec_rows = read_csv_bytes(sec.data)
+    assert sum(Decimal(r[4]) for r in sec_rows[1:]) == Decimal("500.00")
+
+
+def test_export_route_rejects_unknown_section_and_bad_dates(app):
+    assert download(app, ADMIN, "/dashboard/export/passwords?range=7d").status_code == 404
+    bad = download(app, ADMIN, "/dashboard/export/bookings?range=custom&start=2026-11-10&end=2026-11-01")
+    assert bad.status_code == 400 and bad.mimetype == "text/plain"
+    assert "start date must be on or before the end date" in bad.get_data(as_text=True)
+
+
+def test_export_route_custom_range(app, bookings):
+    res = download(app, ADMIN, "/dashboard/export/revenue_by_day?range=custom&start=2026-11-24&end=2026-11-25")
+    assert res.status_code == 200
+    assert 'filename="revenue_by_day_all_2026-11-24_2026-11-25.csv"' in res.headers["Content-Disposition"]
+    rows = read_csv_bytes(res.data)
+    assert sum(Decimal(r[3]) for r in rows[1:]) == Decimal("1800.00")
+
+
+def test_dashboard_page_renders_export_links_and_loading_popup(app, bookings):
+    _, mgr_html = page(app, MGR_ALPHA, "/dashboard/?range=7d")
+    assert "Download CSV (14 files)" in mgr_html
+    assert "/dashboard/export/bookings?range=7d" in mgr_html
+    assert "/dashboard/export/locations" not in mgr_html
+    assert 'id="loading-overlay"' in mgr_html and 'data-slow-days="90"' in mgr_html
+    assert "js/dashboard.js" in mgr_html
+
+    _, admin_all = page(app, ADMIN, "/dashboard/?range=7d")
+    assert "Download CSV (15 files)" in admin_all
+    assert "/dashboard/export/locations?range=7d" in admin_all
+
+    _, admin_one = page(app, ADMIN, "/dashboard/?range=custom&start=2026-11-20&end=2026-11-26&location=2")
+    assert "Download CSV (14 files)" in admin_one
+    assert "/dashboard/export/locations" not in admin_one
+    assert "/dashboard/export/bookings?range=custom&amp;start=2026-11-20&amp;end=2026-11-26&amp;location=2" in admin_one

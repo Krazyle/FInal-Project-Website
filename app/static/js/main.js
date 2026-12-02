@@ -26,6 +26,8 @@ document.addEventListener("DOMContentLoaded", () => {
       if (event.target.matches("[data-custom-range]") && form.elements.range) {
         form.elements.range.value = "custom";
       }
+      // form.submit() doesn't fire the native "submit" event; tell listeners first.
+      form.dispatchEvent(new CustomEvent("auto-submit", { bubbles: true }));
       form.submit();
     });
   });
